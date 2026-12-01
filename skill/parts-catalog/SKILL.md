@@ -41,3 +41,4 @@ Re-check an existing project with `parts check --file bom.txt --project "<projec
 - Only change what the user owns (`part add/edit/adjust`), lookups (types, locations, manufacturers, statuses), or other projects when the user asks.
 - Never delete anything (`delete` needs `--yes`) without the user's explicit go-ahead.
 - If `parts` reports a connection error, tell the user. The server and database are set with `parts config` or `PARTS_CATALOG_HOST`/`PARTS_CATALOG_DB`.
+- If `parts` isn't installed (command not found), tell the user rather than working around it. It's built from the parts-catalog repo with `cargo install --path cli`.
