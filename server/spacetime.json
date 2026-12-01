@@ -1,0 +1,18 @@
+{
+  "dev": {
+    "run": "cargo run"
+  },
+  "generate": [
+    {
+      "language": "typescript",
+      "out-dir": "../web/src/module_bindings"
+    },
+    {
+      "language": "rust",
+      "out-dir": "../cli/src/module_bindings"
+    }
+  ],
+  "database": "parts-catalog",
+  "server": "local",
+  "module-path": "."
+}

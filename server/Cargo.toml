@@ -1,0 +1,12 @@
+[package]
+name = "parts_catalog"
+description = "Hobby electronics parts catalog (SpacetimeDB module)"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+spacetimedb = "~2.15.0"
+log = "0.4"

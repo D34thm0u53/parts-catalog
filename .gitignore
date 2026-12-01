@@ -1,0 +1,6 @@
+target/
+node_modules/
+dist/
+spacetime.local.json
+.env.local
+.DS_Store

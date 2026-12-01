@@ -1,0 +1,61 @@
+# Publishes the skills in skill/ to the claude-skills repo, where agents install them from.
+# Each skill/<name>/ folder replaces <name>/ in claude-skills; other skills there are left alone.
+#
+# Needs the secret CLAUDE_SKILLS_DEPLOY_KEY: the private half of a deploy key with write access
+# to D34thm0u53/claude-skills.
+name: Publish skill
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skill/**"
+      - ".github/workflows/publish-skill.yml"
+  workflow_dispatch:
+
+# One publish at a time, so two quick pushes can't race each other.
+concurrency:
+  group: publish-skill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out parts-catalog
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - name: Check out claude-skills
+        uses: actions/checkout@v7
+        with:
+          repository: D34thm0u53/claude-skills
+          ssh-key: ${{ secrets.CLAUDE_SKILLS_DEPLOY_KEY }}
+          path: skills
+
+      - name: Copy skills
+        run: |
+          for dir in source/skill/*/; do
+            name=$(basename "$dir")
+            test -f "$dir/SKILL.md" || { echo "::error::$dir has no SKILL.md"; exit 1; }
+            rm -rf "skills/$name"
+            cp -R "$dir" "skills/$name"
+          done
+
+      - name: Commit and push
+        working-directory: skills
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Skills are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update skills from parts-catalog@${GITHUB_SHA::7}" \
+                     -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          git push
