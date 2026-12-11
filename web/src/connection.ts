@@ -37,7 +37,7 @@ export interface ConnectionCallbacks {
   onChange(): void;
 }
 
-const TABLES = ['part_type', 'location', 'manufacturer', 'project_status', 'part', 'project', 'part_usage'];
+const TABLES = ['part_type', 'location', 'manufacturer', 'project_status', 'part', 'project', 'part_usage', 'supplier', 'purchase_order', 'order_line', 'stock_movement', 'my_access', 'editor_list'];
 
 /**
  * Opens a connection and subscribes to every table (the catalog is small, so the client keeps
@@ -76,11 +76,19 @@ export function connect(settings: Settings, cb: ConnectionCallbacks): DbConnecti
     conn.db.part,
     conn.db.project,
     conn.db.partUsage,
+    conn.db.supplier,
+    conn.db.purchaseOrder,
+    conn.db.orderLine,
+    conn.db.myAccess,
+    conn.db.editorList,
   ]) {
     table.onInsert(changed);
     table.onDelete(changed);
     table.onUpdate(changed);
   }
+  // Append-only: rows are only inserted (and deleted with their part).
+  conn.db.stockMovement.onInsert(changed);
+  conn.db.stockMovement.onDelete(changed);
 
   return conn;
 }

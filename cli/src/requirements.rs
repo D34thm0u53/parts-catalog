@@ -7,6 +7,7 @@
 //!   2 AMS1117 -- 3.3V rail    text after " -- " becomes usage notes
 //!   # comment                 a line starting with "# " is ignored (so is a blank line)
 //! Or JSON: [{"part": "ESP32-S3" | 12, "quantity": 3, "notes": "..."}, ...] ("qty" also accepted).
+//! Or a BOM CSV exported from KiCad, EasyEDA or JLCPCB (see `parse_csv_bom`).
 
 use std::io::Read;
 
@@ -22,6 +23,9 @@ pub struct Requirement {
     pub reference: String,
     pub quantity: u32,
     pub notes: Option<String>,
+    /// Other references to try, in order, if `reference` matches nothing (e.g. from a BOM row:
+    /// part number first, then value + package, then value alone).
+    pub fallbacks: Vec<String>,
 }
 
 fn check_qty(q: u64, place: &str) -> Result<u32> {
@@ -67,12 +71,15 @@ pub fn parse_line(text: &str, line: usize) -> Result<Option<Requirement>> {
     if reference.is_empty() {
         fail!("Line {line}: missing part");
     }
-    Ok(Some(Requirement { line, reference: reference.to_string(), quantity, notes }))
+    Ok(Some(Requirement { line, reference: reference.to_string(), quantity, notes, fallbacks: Vec::new() }))
 }
 
 pub fn parse(text: &str) -> Result<Vec<Requirement>> {
     if text.trim_start().starts_with('[') {
         return parse_json(text);
+    }
+    if let Some(bom) = parse_csv_bom(text) {
+        return bom;
     }
     let mut out = Vec::new();
     for (i, l) in text.lines().enumerate() {
@@ -107,9 +114,108 @@ fn parse_json(text: &str) -> Result<Vec<Requirement>> {
                 Some(Value::String(s)) => Some(s.clone()),
                 Some(v) => Some(v.to_string()),
             };
-            Ok(Requirement { line: i + 1, reference, quantity, notes })
+            Ok(Requirement { line: i + 1, reference, quantity, notes, fallbacks: Vec::new() })
         })
         .collect()
+}
+
+/// BOM columns we understand, by canonical name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BomCol {
+    Qty,
+    Refs,
+    Value,
+    Mpn,
+    Footprint,
+    Dnp,
+}
+
+fn bom_column(header: &str) -> Option<BomCol> {
+    let h: String = header.trim().trim_matches('"').to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    Some(match h.as_str() {
+        "qty" | "quantity" | "count" => BomCol::Qty,
+        "reference" | "references" | "designator" | "designators" | "ref" | "refs" => BomCol::Refs,
+        "value" | "comment" | "name" | "val" => BomCol::Value,
+        "mpn" | "manufacturerpart" | "manufacturerpartnumber" | "mfrpart" | "mfrpartnumber" | "mfrno" | "partnumber" | "lcscpart" | "lcscpartnumber"
+        | "lcsc" | "supplierpart" => BomCol::Mpn,
+        "footprint" | "package" => BomCol::Footprint,
+        "dnp" | "donotpopulate" | "exclude" => BomCol::Dnp,
+        _ => return None,
+    })
+}
+
+/// A short package name from an EDA footprint: "Resistor_SMD:R_0805_2012Metric" → "0805",
+/// "Package_TO_SOT_SMD:SOT-23" → "SOT-23", "Package_DIP:DIP-8_W7.62mm" → "DIP-8",
+/// "Resistor_THT:R_Axial_DIN0207..." → "THT". Plain names like "0603" or "SOT-23" stay as they are.
+pub fn package_from_footprint(footprint: &str) -> String {
+    let f = footprint.trim();
+    const SIZES: &[&str] = &["01005", "0201", "0402", "0603", "0805", "1206", "1210", "1812", "2010", "2512"];
+    let tokens: Vec<&str> = f.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    if let Some(size) = SIZES.iter().find(|s| tokens.contains(s)) {
+        return size.to_string();
+    }
+    let (lib, name) = f.split_once(':').unwrap_or(("", f));
+    if lib.to_uppercase().contains("THT") && !name.to_uppercase().starts_with("DIP") {
+        return "THT".into();
+    }
+    // Package names lead the footprint name: "SOT-23", "SOIC-8_3.9x4.9mm..." → "SOIC-8".
+    name.split('_').next().unwrap_or(name).trim().to_string()
+}
+
+/// Parses a BOM CSV (KiCad, EasyEDA, JLCPCB...) if `text` looks like one: a header row with a
+/// value or part-number column. One requirement per row, DNP rows skipped. The reference is the
+/// part number if there is one, else "value package"; the fallbacks try value + package and then
+/// the value alone. The designators become the notes. Returns None if it isn't a BOM CSV.
+fn parse_csv_bom(text: &str) -> Option<Result<Vec<Requirement>>> {
+    let text = text.trim_start_matches('\u{feff}');
+    let header = text.lines().find(|l| !l.trim().is_empty())?;
+    let delim = b",;\t".iter().copied().max_by_key(|d| header.bytes().filter(|b| b == d).count())?;
+    if !header.as_bytes().contains(&delim) {
+        return None;
+    }
+    let mut r = csv::ReaderBuilder::new().delimiter(delim).flexible(true).from_reader(text.trim_start().as_bytes());
+    let cols: Vec<Option<BomCol>> = r.headers().ok()?.iter().map(bom_column).collect();
+    let has = |c: BomCol| cols.contains(&Some(c));
+    if !(has(BomCol::Value) || has(BomCol::Mpn)) || !(has(BomCol::Qty) || has(BomCol::Refs)) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, rec) in r.records().enumerate() {
+        let line = i + 2;
+        let rec = match rec {
+            Ok(rec) => rec,
+            Err(e) => return Some(Err(CliError::new(format!("BOM line {line}: {e}")))),
+        };
+        let get = |c: BomCol| -> String {
+            cols.iter().zip(rec.iter()).filter(|(h, _)| **h == Some(c)).map(|(_, v)| v.trim()).find(|v| !v.is_empty()).unwrap_or("").to_string()
+        };
+        let dnp = get(BomCol::Dnp).to_lowercase();
+        if !dnp.is_empty() && !matches!(dnp.as_str(), "0" | "no" | "false" | "n") {
+            continue;
+        }
+        let (value, mpn, refs) = (get(BomCol::Value), get(BomCol::Mpn), get(BomCol::Refs));
+        if value.is_empty() && mpn.is_empty() {
+            continue;
+        }
+        let quantity = match get(BomCol::Qty) {
+            q if !q.is_empty() => match q.parse::<u64>() {
+                Ok(n) => match check_qty(n, &format!("BOM line {line}")) {
+                    Ok(n) => n,
+                    Err(e) => return Some(Err(e)),
+                },
+                Err(_) => return Some(Err(CliError::new(format!("BOM line {line}: quantity \"{q}\" is not a whole number")))),
+            },
+            _ => refs.split([',', ' ', ';']).filter(|s| !s.trim().is_empty()).count().max(1) as u32,
+        };
+        let package = package_from_footprint(&get(BomCol::Footprint));
+        let value_pkg = if package.is_empty() || value.is_empty() { value.clone() } else { format!("{value} {package}") };
+        let mut candidates: Vec<String> = [mpn, value_pkg, value].into_iter().filter(|s| !s.is_empty()).collect();
+        candidates.dedup();
+        let reference = candidates.remove(0);
+        let notes = (!refs.is_empty()).then(|| refs.split([',', ' ', ';']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "));
+        out.push(Requirement { line, reference, quantity, notes, fallbacks: candidates });
+    }
+    Some(Ok(out))
 }
 
 /// Reads a requirements file, or stdin for "-".
@@ -178,5 +284,34 @@ mod tests {
             [("ESP32-S3", 2, Some("main")), ("#12", 3, None), ("x", 1, None)]
         );
         assert!(parse(r#"[{"quantity": 2}]"#).is_err());
+    }
+
+    #[test]
+    fn kicad_and_jlc_boms() {
+        let kicad = "\"Reference\",\"Value\",\"Datasheet\",\"Footprint\",\"Qty\",\"DNP\"\n\
+            \"R1,R2,R5\",\"10k\",\"~\",\"Resistor_SMD:R_0805_2012Metric\",\"3\",\"\"\n\
+            \"U1\",\"AMS1117-3.3\",\"\",\"Package_TO_SOT_SMD:SOT-223-3_TabPin2\",\"1\",\"\"\n\
+            \"C9\",\"100n\",\"\",\"Capacitor_SMD:C_0603_1608Metric\",\"1\",\"DNP\"\n";
+        let r = parse(kicad).unwrap();
+        assert_eq!(r.len(), 2);
+        assert_eq!((r[0].quantity, r[0].reference.as_str(), r[0].notes.as_deref()), (3, "10k 0805", Some("R1 R2 R5")));
+        assert_eq!(r[0].fallbacks, ["10k"]);
+        assert_eq!(r[1].reference, "AMS1117-3.3 SOT-223-3");
+
+        let jlc = "Comment;Designator;Footprint;LCSC Part #\n100nF;C1 C2;0603;C14663\n";
+        let r = parse(jlc).unwrap();
+        assert_eq!((r[0].quantity, r[0].reference.as_str()), (2, "C14663"));
+        assert_eq!(r[0].fallbacks, ["100nF 0603", "100nF"]);
+
+        // Plain text lines with commas are not a BOM.
+        assert_eq!(parse("2 AMS1117 -- 3.3V, rail\n").unwrap()[0].reference, "AMS1117");
+    }
+
+    #[test]
+    fn footprints_to_packages() {
+        assert_eq!(package_from_footprint("Package_DIP:DIP-8_W7.62mm"), "DIP-8");
+        assert_eq!(package_from_footprint("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"), "THT");
+        assert_eq!(package_from_footprint("SOT-23"), "SOT-23");
+        assert_eq!(package_from_footprint(""), "");
     }
 }

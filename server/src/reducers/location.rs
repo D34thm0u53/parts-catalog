@@ -1,5 +1,6 @@
 use spacetimedb::{reducer, ReducerContext, Table};
 
+use crate::reducers::editor::require_editor;
 use crate::tables::{part, location, Location};
 use crate::validate::{clean_name, clean_text, same_name, would_cycle, MAX_LONG_LEN};
 
@@ -51,6 +52,7 @@ pub fn create_location(
     description: String,
     sort_order: i32,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     insert_location(ctx, &name, parent_id, &description, sort_order).map(|_| ())
 }
 
@@ -64,6 +66,7 @@ pub fn update_location(
     description: String,
     sort_order: i32,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     let existing = ctx.db.location().id().find(id).ok_or(format!("Location {id} does not exist"))?;
     let name = clean_name(&name, "Location")?;
     let description = clean_text(&description, MAX_LONG_LEN, "Description")?;
@@ -79,6 +82,7 @@ pub fn update_location(
 /// Deletes a location. Blocked while it has sub-locations or parts.
 #[reducer]
 pub fn delete_location(ctx: &ReducerContext, id: u64) -> Result<(), String> {
+    require_editor(ctx)?;
     if ctx.db.location().id().find(id).is_none() {
         return Err(format!("Location {id} does not exist"));
     }

@@ -1,5 +1,6 @@
 use spacetimedb::{reducer, ReducerContext, Table};
 
+use crate::reducers::editor::require_editor;
 use crate::tables::{part, part_type, PartType};
 use crate::validate::{clean_name, clean_text, same_name, would_cycle, MAX_LONG_LEN};
 
@@ -51,6 +52,7 @@ pub fn create_part_type(
     description: String,
     sort_order: i32,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     insert_part_type(ctx, &name, parent_id, &description, sort_order).map(|_| ())
 }
 
@@ -64,6 +66,7 @@ pub fn update_part_type(
     description: String,
     sort_order: i32,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     let existing = ctx.db.part_type().id().find(id).ok_or(format!("Type {id} does not exist"))?;
     let name = clean_name(&name, "Type")?;
     let description = clean_text(&description, MAX_LONG_LEN, "Description")?;
@@ -79,6 +82,7 @@ pub fn update_part_type(
 /// Deletes a part type. Blocked while it has sub-types or parts.
 #[reducer]
 pub fn delete_part_type(ctx: &ReducerContext, id: u64) -> Result<(), String> {
+    require_editor(ctx)?;
     if ctx.db.part_type().id().find(id).is_none() {
         return Err(format!("Type {id} does not exist"));
     }

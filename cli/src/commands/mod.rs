@@ -1,8 +1,12 @@
+pub mod access;
 pub mod check;
 pub mod config_cmd;
 pub mod lookups;
+pub mod orders;
 pub mod parts;
 pub mod projects;
+pub mod shortages;
+pub mod transfer;
 pub mod usage;
 pub mod where_;
 

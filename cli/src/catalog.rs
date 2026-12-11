@@ -63,7 +63,7 @@ pub trait TreeNode: Row + Clone {
 macro_rules! row {
     ($($t:ty),*) => { $(impl Row for $t { fn id(&self) -> u64 { self.id } })* };
 }
-row!(PartType, Location, Manufacturer, ProjectStatus, Part, Project, PartUsage);
+row!(PartType, Location, Manufacturer, ProjectStatus, Part, Project, PartUsage, Supplier, PurchaseOrder, OrderLine);
 
 macro_rules! tree_node {
     ($($t:ty),*) => {
@@ -163,6 +163,11 @@ impl<T: TreeNode> Tree<T> {
     }
 }
 
+/// Units of a usage still reserved: assigned but not yet used up by building the project.
+pub fn reserved(u: &PartUsage) -> u32 {
+    u.quantity.saturating_sub(u.consumed)
+}
+
 /// Everything in the database, sorted for display.
 pub struct Catalog {
     pub types: Tree<PartType>,
@@ -172,9 +177,41 @@ pub struct Catalog {
     pub parts: Vec<Part>,
     pub projects: Vec<Project>,
     pub usages: Vec<PartUsage>,
+    pub suppliers: Vec<Supplier>,
+    /// Newest first (by order date, then id).
+    pub orders: Vec<PurchaseOrder>,
+    pub lines: Vec<OrderLine>,
+    /// Stock history, newest first.
+    pub movements: Vec<StockMovement>,
     part_index: HashMap<u64, usize>,
     project_index: HashMap<u64, usize>,
     used: HashMap<u64, u64>,
+    on_order: HashMap<u64, u64>,
+}
+
+/// Derived order status: cancelled flag, else received once every line is fully received.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrderStatus {
+    Open,
+    Partial,
+    Received,
+    Cancelled,
+}
+
+impl OrderStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Partial => "partly received",
+            Self::Received => "received",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    /// Open or partly received: units may still arrive.
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Open | Self::Partial)
+    }
 }
 
 impl Catalog {
@@ -193,7 +230,7 @@ impl Catalog {
         projects.sort_by(|a, b| natural_cmp(&a.name, &b.name).then(a.id.cmp(&b.id)));
         let mut used: HashMap<u64, u64> = HashMap::new();
         for u in &usages {
-            *used.entry(u.part_id).or_default() += u.quantity as u64;
+            *used.entry(u.part_id).or_default() += reserved(u) as u64;
         }
         Self {
             types: Tree::new(types),
@@ -206,7 +243,30 @@ impl Catalog {
             projects,
             usages,
             used,
+            suppliers: Vec::new(),
+            orders: Vec::new(),
+            lines: Vec::new(),
+            movements: Vec::new(),
+            on_order: HashMap::new(),
         }
+    }
+
+    /// Adds suppliers and orders (kept out of `new` so test fixtures stay short).
+    pub fn with_orders(mut self, mut suppliers: Vec<Supplier>, mut orders: Vec<PurchaseOrder>, lines: Vec<OrderLine>) -> Self {
+        suppliers.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+        orders.sort_by(|a, b| b.ordered_on.cmp(&a.ordered_on).then(b.id.cmp(&a.id)));
+        let cancelled: HashSet<u64> = orders.iter().filter(|o| o.cancelled).map(|o| o.id).collect();
+        let mut on_order: HashMap<u64, u64> = HashMap::new();
+        for l in &lines {
+            if l.received < l.quantity && !cancelled.contains(&l.purchase_order_id) {
+                *on_order.entry(l.part_id).or_default() += (l.quantity - l.received) as u64;
+            }
+        }
+        self.suppliers = suppliers;
+        self.orders = orders;
+        self.lines = lines;
+        self.on_order = on_order;
+        self
     }
 
     pub fn from_conn(conn: &DbConnection) -> Self {
@@ -220,6 +280,32 @@ impl Catalog {
             db.project().iter().collect(),
             db.part_usage().iter().collect(),
         )
+        .with_orders(db.supplier().iter().collect(), db.purchase_order().iter().collect(), db.order_line().iter().collect())
+        .with_movements(db.stock_movement().iter().collect())
+    }
+
+    pub fn with_movements(mut self, mut movements: Vec<StockMovement>) -> Self {
+        movements.sort_by_key(|m| std::cmp::Reverse(m.id));
+        self.movements = movements;
+        self
+    }
+
+    /// A part's stock history, newest first.
+    pub fn movements_of_part(&self, part_id: u64) -> Vec<&StockMovement> {
+        self.movements.iter().filter(|m| m.part_id == part_id).collect()
+    }
+
+    /// Below its minimum stock: available + on order < min (only when a minimum is set).
+    pub fn is_low(&self, p: &Part) -> bool {
+        p.min_quantity > 0 && self.available(p) + (self.on_order(p.id) as i64) < p.min_quantity as i64
+    }
+
+    /// How many units to buy to cover what projects have reserved and get back to the minimum:
+    /// max(0, min - (available + on order)). With no minimum that is the over-allocation not
+    /// already on order.
+    pub fn to_buy(&self, p: &Part) -> u64 {
+        let have = self.available(p) + self.on_order(p.id) as i64;
+        (p.min_quantity as i64 - have).max(0) as u64
     }
 
     pub fn part(&self, id: u64) -> Option<&Part> {
@@ -238,7 +324,26 @@ impl Catalog {
         self.statuses.iter().find(|s| s.id == id)
     }
 
-    /// Units of a part assigned to projects.
+    /// Sum of quantity × unit price over the order's lines, or None if no line has a price.
+    pub fn order_total(&self, o: &PurchaseOrder) -> Option<f64> {
+        let lines = self.lines_of_order(o.id);
+        lines.iter().any(|l| l.unit_price > 0.0).then(|| lines.iter().map(|l| l.quantity as f64 * l.unit_price).sum())
+    }
+
+    /// The most recent price paid for a part (by order date) and that order's currency.
+    pub fn last_price(&self, part_id: u64) -> Option<(f64, &str)> {
+        // `orders` is newest first.
+        self.orders.iter().filter(|o| !o.cancelled).find_map(|o| {
+            self.lines_of_order(o.id).into_iter().find(|l| l.part_id == part_id && l.unit_price > 0.0).map(|l| (l.unit_price, o.currency.as_str()))
+        })
+    }
+
+    /// The most recent order line for a part (by order date, cancelled orders skipped), with its order.
+    pub fn last_line(&self, part_id: u64) -> Option<(&OrderLine, &PurchaseOrder)> {
+        self.orders.iter().filter(|o| !o.cancelled).find_map(|o| self.lines_of_order(o.id).into_iter().find(|l| l.part_id == part_id).map(|l| (l, o)))
+    }
+
+    /// Units of a part reserved by projects (assigned and not yet used up).
     pub fn used(&self, part_id: u64) -> u64 {
         self.used.get(&part_id).copied().unwrap_or(0)
     }
@@ -246,6 +351,66 @@ impl Catalog {
     /// Owned minus assigned to projects (negative = over-allocated).
     pub fn available(&self, p: &Part) -> i64 {
         p.quantity as i64 - self.used(p.id) as i64
+    }
+
+    /// Units of a part ordered but not yet received (cancelled orders excluded).
+    pub fn on_order(&self, part_id: u64) -> u64 {
+        self.on_order.get(&part_id).copied().unwrap_or(0)
+    }
+
+    pub fn supplier(&self, id: u64) -> Option<&Supplier> {
+        self.suppliers.iter().find(|s| s.id == id)
+    }
+
+    pub fn supplier_name(&self, id: u64) -> String {
+        self.supplier(id).map(|s| s.name.clone()).unwrap_or_else(|| format!("#{id}"))
+    }
+
+    pub fn order(&self, id: u64) -> Option<&PurchaseOrder> {
+        self.orders.iter().find(|o| o.id == id)
+    }
+
+    /// An order's lines, sorted by part name.
+    pub fn lines_of_order(&self, order_id: u64) -> Vec<&OrderLine> {
+        let mut out: Vec<&OrderLine> = self.lines.iter().filter(|l| l.purchase_order_id == order_id).collect();
+        out.sort_by(|a, b| natural_cmp(self.part_name(a.part_id), self.part_name(b.part_id)));
+        out
+    }
+
+    /// A part's order lines, newest order first.
+    pub fn lines_of_part(&self, part_id: u64) -> Vec<&OrderLine> {
+        let order_pos: HashMap<u64, usize> = self.orders.iter().enumerate().map(|(i, o)| (o.id, i)).collect();
+        let mut out: Vec<&OrderLine> = self.lines.iter().filter(|l| l.part_id == part_id).collect();
+        out.sort_by_key(|l| order_pos.get(&l.purchase_order_id).copied().unwrap_or(usize::MAX));
+        out
+    }
+
+    pub fn order_status(&self, o: &PurchaseOrder) -> OrderStatus {
+        if o.cancelled {
+            return OrderStatus::Cancelled;
+        }
+        let lines: Vec<&OrderLine> = self.lines.iter().filter(|l| l.purchase_order_id == o.id).collect();
+        if !lines.is_empty() && lines.iter().all(|l| l.received >= l.quantity) {
+            OrderStatus::Received
+        } else if lines.iter().any(|l| l.received > 0) {
+            OrderStatus::Partial
+        } else {
+            OrderStatus::Open
+        }
+    }
+
+    /// Units still to arrive on an order (0 if cancelled).
+    pub fn outstanding(&self, o: &PurchaseOrder) -> u64 {
+        if o.cancelled {
+            return 0;
+        }
+        self.lines.iter().filter(|l| l.purchase_order_id == o.id).map(|l| l.quantity.saturating_sub(l.received) as u64).sum()
+    }
+
+    /// "Mouser 123-456" or "Mouser #7" when the order has no reference.
+    pub fn order_label(&self, o: &PurchaseOrder) -> String {
+        let r = if o.order_ref.is_empty() { format!("#{}", o.id) } else { o.order_ref.clone() };
+        format!("{} {r}", self.supplier_name(o.supplier_id))
     }
 
     pub fn usages_of_part(&self, part_id: u64) -> Vec<&PartUsage> {
@@ -327,6 +492,10 @@ pub mod fixture {
             notes: String::new(),
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
+            value: String::new(),
+            package: String::new(),
+            unit: String::new(),
+            min_quantity: 0,
         }
     }
 
@@ -359,6 +528,9 @@ pub mod fixture {
                 part(5, "7805", "L7805CV", 0, 0, 0, "5V regulator"),
                 // Part number "2" clashes with part #2.
                 part(6, "Jumper wire", "2", 0, 0, 0, ""),
+                Part { value: "4.7k".into(), package: "THT".into(), ..part(7, "Resistor 4k7 THT", "", 6, 0, 0, "") },
+                Part { value: "100nF".into(), package: "0805".into(), ..part(8, "Cap 100n 0805", "", 5, 0, 0, "") },
+                Part { value: "100nF".into(), package: "THT".into(), ..part(9, "Ceramic cap", "", 5, 0, 0, "") },
             ],
             vec![],
             vec![],

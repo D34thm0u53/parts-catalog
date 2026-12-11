@@ -16,4 +16,5 @@ export default __t.row({
   projectId: __t.u64().name("project_id"),
   quantity: __t.u32(),
   notes: __t.string(),
+  consumed: __t.u32(),
 });

@@ -51,6 +51,33 @@ pub fn would_cycle(id: u64, new_parent: u64, limit: usize, parent_of: impl Fn(u6
     true
 }
 
+/// Checks a calendar date written as `YYYY-MM-DD` (trimmed). Empty is allowed unless `required`.
+pub fn clean_date(date: &str, field: &str, required: bool) -> Result<String, String> {
+    let date = date.trim();
+    if date.is_empty() {
+        return if required { Err(format!("{field} is required")) } else { Ok(String::new()) };
+    }
+    let bad = || format!("{field} must be a date like 2026-12-31, not \"{date}\"");
+    let b = date.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return Err(bad());
+    }
+    let num = |r: std::ops::Range<usize>| date[r].parse::<u32>().ok().filter(|_| b.iter().all(|c| c.is_ascii_digit() || *c == b'-'));
+    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else { return Err(bad()) };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return Err(bad()),
+    };
+    if y < 1900 || d == 0 || d > days {
+        return Err(bad());
+    }
+    Ok(date.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +129,19 @@ mod tests {
         assert!(clean_name(&"x".repeat(MAX_NAME_LEN + 1), "Type").is_err());
         assert!(same_name("Esp32", " ESP32 "));
         assert!(clean_text(&"y".repeat(11), 10, "Notes").is_err());
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(clean_date(" 2026-12-10 ", "Date", true).unwrap(), "2026-12-10");
+        assert_eq!(clean_date("", "Date", false).unwrap(), "");
+        assert!(clean_date("", "Date", true).is_err());
+        assert!(clean_date("2024-02-29", "Date", true).is_ok());
+        assert!(clean_date("2025-02-29", "Date", true).is_err());
+        assert!(clean_date("2026-13-01", "Date", true).is_err());
+        assert!(clean_date("2026-04-31", "Date", true).is_err());
+        assert!(clean_date("2026-1-01", "Date", true).is_err());
+        assert!(clean_date("2026/01/01", "Date", true).is_err());
+        assert!(clean_date("+026-01-01", "Date", true).is_err());
     }
 }

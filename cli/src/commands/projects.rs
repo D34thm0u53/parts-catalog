@@ -2,11 +2,11 @@ use clap::{Args, Subcommand};
 use serde_json::json;
 
 use super::Ctx;
-use crate::catalog::Catalog;
+use crate::catalog::{reserved, Catalog};
 use crate::error::Result;
 use crate::module_bindings::*;
 use crate::output::{fields, plural, plural_with, print, print_json, table};
-use crate::resolve::{resolve_project, resolve_status_id};
+use crate::resolve::{resolve_part, resolve_project, resolve_status_id};
 use crate::{fail, json};
 
 /// Parts table for a project: owned/available per part, flagging over-allocated parts.
@@ -21,7 +21,7 @@ pub fn print_project_parts(c: &Catalog, project_id: u64, indent: &str) {
         .map(|u| {
             let p = c.part(u.part_id);
             let avail = p.map(|p| c.available(p)).unwrap_or(0);
-            if avail < 0 {
+            if avail < 0 && reserved(u) > 0 {
                 short += 1;
             }
             let loc = p.map(|p| c.location_path(p.location_id)).unwrap_or_default();
@@ -30,16 +30,23 @@ pub fn print_project_parts(c: &Catalog, project_id: u64, indent: &str) {
                 c.part_name(u.part_id).to_string(),
                 p.map(|p| p.mpn.clone()).unwrap_or_default(),
                 u.quantity.to_string(),
+                if u.consumed == 0 { "-".into() } else { u.consumed.to_string() },
                 p.map(|p| p.quantity).unwrap_or(0).to_string(),
-                if avail < 0 { format!("{avail} !") } else { avail.to_string() },
+                if avail < 0 && reserved(u) > 0 { format!("{avail} !") } else { avail.to_string() },
                 if loc.is_empty() { "-".into() } else { loc },
                 u.notes.clone(),
             ]
         })
         .collect();
-    print(&table(&["PART", "NAME", "MPN", "QTY", "OWNED", "AVAIL", "LOCATION", "NOTES"], &rows, indent));
+    print(&table(&["PART", "NAME", "MPN", "QTY", "BUILT", "OWNED", "AVAIL", "LOCATION", "NOTES"], &rows, indent));
     let units: u64 = usages.iter().map(|u| u.quantity as u64).sum();
-    print(&format!("\n{indent}{} · {}", plural(usages.len(), "part"), plural(units as usize, "unit")));
+    let built: u64 = usages.iter().map(|u| u.consumed as u64).sum();
+    let built = match built {
+        0 => String::new(),
+        b if b == units => " · all built".into(),
+        b => format!(" · {b} built"),
+    };
+    print(&format!("\n{indent}{} · {}{built}", plural(usages.len(), "part"), plural(units as usize, "unit")));
     if short > 0 {
         print(&format!("{indent}! {} over-allocated (more assigned to projects than owned).", plural_with(short, "part is", "parts are")));
     }
@@ -121,6 +128,25 @@ pub enum ProjectCmd {
         #[command(flatten)]
         fields: ProjectFields,
     },
+    /// Record that a project was built: its reserved parts are used up (removed from stock)
+    #[command(after_help = "Units used up are subtracted from the quantity owned and stop counting as reserved, so they\nno longer reduce what is available for other projects. All or nothing: if a part has fewer\nunits owned than needed, nothing changes. `unbuild` undoes it.\n\nExamples:\n  parts project build \"Weather station\"              everything still reserved\n  parts project build \"Weather station\" BME280       one part\n  parts project build \"Weather station\" 10k -q 4     4 units of one part")]
+    Build {
+        project: String,
+        /// Only this part (default: every part still reserved)
+        part: Option<String>,
+        /// How many units of that part (default: all still reserved)
+        #[arg(short, long, value_name = "N", requires = "part")]
+        qty: Option<u32>,
+    },
+    /// Undo `build`: put used-up units back into stock and reserve them again
+    Unbuild {
+        project: String,
+        /// Only this part (default: every part)
+        part: Option<String>,
+        /// How many units of that part (default: all used up)
+        #[arg(short, long, value_name = "N", requires = "part")]
+        qty: Option<u32>,
+    },
     /// Delete a project and its part assignments (the parts themselves are kept)
     Delete {
         project: String,
@@ -183,6 +209,51 @@ pub fn run(ctx: &Ctx, cmd: Option<ProjectCmd>) -> Result<i32> {
             s.call(|r, cb| r.update_project_then(id, name, status, description, url, cb))?;
             let c = s.catalog();
             print_project(ctx, &c, c.project(id).expect("updated project"), "Updated project:");
+        }
+        ProjectCmd::Build { project, part, qty } => {
+            let c = s.catalog();
+            let p = resolve_project(&c, &project)?;
+            let id = p.id;
+            match part {
+                None => s.call(|r, cb| r.build_project_then(id, cb))?,
+                Some(part) => {
+                    let part = resolve_part(&c, &part)?;
+                    let Some(u) = c.find_usage(id, part.id) else {
+                        fail!("#{} {} is not assigned to \"{}\"", part.id, part.name, p.name);
+                    };
+                    let n = qty.unwrap_or(reserved(u));
+                    if n == 0 {
+                        fail!("Nothing left to build: all {} unit(s) of #{} {} are already used up", u.consumed, part.id, part.name);
+                    }
+                    let uid = u.id;
+                    s.call(|r, cb| r.consume_part_usage_then(uid, n, cb))?;
+                }
+            }
+            let c = s.catalog();
+            print_project(ctx, &c, c.project(id).expect("project"), "Built:");
+        }
+        ProjectCmd::Unbuild { project, part, qty } => {
+            let c = s.catalog();
+            let p = resolve_project(&c, &project)?;
+            let id = p.id;
+            let targets: Vec<(u64, u32)> = match part {
+                None => c.usages_of_project(id).into_iter().filter(|u| u.consumed > 0).map(|u| (u.id, u.consumed)).collect(),
+                Some(part) => {
+                    let part = resolve_part(&c, &part)?;
+                    let Some(u) = c.find_usage(id, part.id) else {
+                        fail!("#{} {} is not assigned to \"{}\"", part.id, part.name, p.name);
+                    };
+                    vec![(u.id, qty.unwrap_or(u.consumed))]
+                }
+            };
+            if targets.iter().all(|&(_, n)| n == 0) {
+                fail!("Nothing to undo: no units of \"{}\" are used up", p.name);
+            }
+            for (uid, n) in targets {
+                s.call(|r, cb| r.unconsume_part_usage_then(uid, n, cb))?;
+            }
+            let c = s.catalog();
+            print_project(ctx, &c, c.project(id).expect("project"), "Un-built:");
         }
         ProjectCmd::Delete { project, yes } => {
             let c = s.catalog();

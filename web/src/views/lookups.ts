@@ -80,3 +80,22 @@ export function statusesView(c: Catalog): TemplateResult {
     remove: (conn, id) => conn.reducers.deleteProjectStatus({ id }),
   });
 }
+
+export function suppliersView(c: Catalog): TemplateResult {
+  const counts = countBy(c.orders, (o) => o.supplierId);
+  return lookupEditor({
+    key: 'suppliers',
+    title: 'Suppliers',
+    noun: 'supplier',
+    hint: 'Where you buy parts (Mouser, DigiKey, AliExpress, …). Orders are placed with a supplier.',
+    rows: c.suppliers,
+    fields: [
+      { key: 'name', label: 'Name' },
+      { key: 'website', label: 'Website', type: 'url' },
+    ],
+    usage: (s) => ({ count: counts.get(s.id) ?? 0, href: href('orders', { status: 'all', supplier: s.id }) }),
+    create: (conn, v) => conn.reducers.createSupplier({ name: String(v.name), website: String(v.website) }),
+    update: (conn, id, v) => conn.reducers.updateSupplier({ id, name: String(v.name), website: String(v.website) }),
+    remove: (conn, id) => conn.reducers.deleteSupplier({ id }),
+  });
+}

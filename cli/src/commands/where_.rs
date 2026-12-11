@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::parts::{filter, Filters};
 use super::Ctx;
-use crate::catalog::Catalog;
+use crate::catalog::{reserved, Catalog};
 use crate::error::Result;
 use crate::json;
 use crate::module_bindings::Part;
@@ -96,7 +96,9 @@ Examples:
 pub fn run(ctx: &Ctx, a: WhereArgs) -> Result<i32> {
     let c = ctx.s.catalog();
     let project = a.project.as_deref().map(|r| resolve_project(&c, r)).transpose()?;
-    let mut pool: Vec<&Part> = c.parts.iter().filter(|p| project.is_none_or(|pr| c.find_usage(pr.id, p.id).is_some())).collect();
+    // A pick list only shows what is still to be picked: reserved, not yet built in.
+    let mut pool: Vec<&Part> =
+        c.parts.iter().filter(|p| project.is_none_or(|pr| c.find_usage(pr.id, p.id).is_some_and(|u| reserved(u) > 0))).collect();
     if !a.parts.is_empty() {
         let wanted = a.parts.iter().map(|r| resolve_part(&c, r).map(|p| p.id)).collect::<Result<Vec<_>>>()?;
         pool.retain(|p| wanted.contains(&p.id));
@@ -106,7 +108,7 @@ pub fn run(ctx: &Ctx, a: WhereArgs) -> Result<i32> {
     }
     let parts = filter(&c, &a.filters, pool)?;
     let items: Vec<(&Part, Option<u32>)> =
-        parts.into_iter().map(|p| (p, project.and_then(|pr| c.find_usage(pr.id, p.id)).map(|u| u.quantity))).collect();
+        parts.into_iter().map(|p| (p, project.and_then(|pr| c.find_usage(pr.id, p.id)).map(reserved))).collect();
     print_by_location(ctx, &c, &items, project.is_some());
     Ok(0)
 }

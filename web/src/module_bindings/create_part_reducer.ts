@@ -20,4 +20,8 @@ export default {
   quantity: __t.u32(),
   datasheetUrl: __t.string(),
   notes: __t.string(),
+  value: __t.string(),
+  package: __t.string(),
+  unit: __t.string(),
+  minQuantity: __t.u32(),
 };

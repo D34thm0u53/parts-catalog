@@ -41,6 +41,32 @@ impl Session {
         Catalog::from_conn(&self.conn)
     }
 
+    /// This client's identity (fixed by the token saved in the config file).
+    pub fn identity(&self) -> spacetimedb_sdk::Identity {
+        self.conn.try_identity().expect("identity is known once connected")
+    }
+
+    /// This client's role, from the server's `my_access` view.
+    pub fn my_access(&self) -> crate::module_bindings::MyAccess {
+        use crate::module_bindings::MyAccessTableAccess;
+        use spacetimedb_sdk::Table;
+        self.conn.db.my_access().iter().next().unwrap_or(crate::module_bindings::MyAccess {
+            role: "read-only".into(),
+            name: String::new(),
+            unclaimed: false,
+        })
+    }
+
+    /// Identities with write access. The server only sends this list to admins; for everyone
+    /// else it is empty.
+    pub fn editors(&self) -> Vec<crate::module_bindings::Editor> {
+        use crate::module_bindings::EditorListTableAccess;
+        use spacetimedb_sdk::Table;
+        let mut v: Vec<_> = self.conn.db.editor_list().iter().collect();
+        v.sort_by(|a, b| b.admin.cmp(&a.admin).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        v
+    }
+
     /// Runs a reducer and waits for its result. The server's error message becomes the CliError.
     ///
     /// `f` receives the reducers and a callback to hand to the generated `<reducer>_then` method:

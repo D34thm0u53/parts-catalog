@@ -16,6 +16,10 @@ pub(super) struct CreatePartArgs {
     pub quantity: u32,
     pub datasheet_url: String,
     pub notes: String,
+    pub value: String,
+    pub package: String,
+    pub unit: String,
+    pub min_quantity: u32,
 }
 
 impl From<CreatePartArgs> for super::Reducer {
@@ -30,6 +34,10 @@ impl From<CreatePartArgs> for super::Reducer {
             quantity: args.quantity,
             datasheet_url: args.datasheet_url,
             notes: args.notes,
+            value: args.value,
+            package: args.package,
+            unit: args.unit,
+            min_quantity: args.min_quantity,
         }
     }
 }
@@ -60,6 +68,10 @@ pub trait create_part {
         quantity: u32,
         datasheet_url: String,
         notes: String,
+        value: String,
+        package: String,
+        unit: String,
+        min_quantity: u32,
     ) -> __sdk::Result<()> {
         self.create_part_then(
             name,
@@ -71,6 +83,10 @@ pub trait create_part {
             quantity,
             datasheet_url,
             notes,
+            value,
+            package,
+            unit,
+            min_quantity,
             |_, _| {},
         )
     }
@@ -92,6 +108,10 @@ pub trait create_part {
         quantity: u32,
         datasheet_url: String,
         notes: String,
+        value: String,
+        package: String,
+        unit: String,
+        min_quantity: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -111,6 +131,10 @@ impl create_part for super::RemoteReducers {
         quantity: u32,
         datasheet_url: String,
         notes: String,
+        value: String,
+        package: String,
+        unit: String,
+        min_quantity: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -127,6 +151,10 @@ impl create_part for super::RemoteReducers {
                 quantity,
                 datasheet_url,
                 notes,
+                value,
+                package,
+                unit,
+                min_quantity,
             },
             callback,
         )

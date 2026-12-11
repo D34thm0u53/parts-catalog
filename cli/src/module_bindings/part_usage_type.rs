@@ -12,6 +12,7 @@ pub struct PartUsage {
     pub project_id: u64,
     pub quantity: u32,
     pub notes: String,
+    pub consumed: u32,
 }
 
 impl __sdk::InModule for PartUsage {
@@ -27,6 +28,7 @@ pub struct PartUsageCols {
     pub project_id: __sdk::__query_builder::Col<PartUsage, u64>,
     pub quantity: __sdk::__query_builder::Col<PartUsage, u32>,
     pub notes: __sdk::__query_builder::Col<PartUsage, String>,
+    pub consumed: __sdk::__query_builder::Col<PartUsage, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for PartUsage {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for PartUsage {
             project_id: __sdk::__query_builder::Col::new(table_name, "project_id"),
             quantity: __sdk::__query_builder::Col::new(table_name, "quantity"),
             notes: __sdk::__query_builder::Col::new(table_name, "notes"),
+            consumed: __sdk::__query_builder::Col::new(table_name, "consumed"),
         }
     }
 }

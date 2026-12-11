@@ -23,4 +23,8 @@ export default __t.row({
   notes: __t.string(),
   createdAt: __t.timestamp().name("created_at"),
   updatedAt: __t.timestamp().name("updated_at"),
+  value: __t.string(),
+  package: __t.string(),
+  unit: __t.string(),
+  minQuantity: __t.u32().name("min_quantity"),
 });

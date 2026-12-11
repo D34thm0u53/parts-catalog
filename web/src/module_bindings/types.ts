@@ -10,6 +10,15 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const Editor = __t.object("Editor", {
+  identity: __t.identity(),
+  name: __t.string(),
+  admin: __t.bool(),
+  addedAt: __t.timestamp(),
+  addedBy: __t.identity(),
+});
+export type Editor = __Infer<typeof Editor>;
+
 export const Location = __t.object("Location", {
   id: __t.u64(),
   name: __t.string(),
@@ -26,6 +35,25 @@ export const Manufacturer = __t.object("Manufacturer", {
 });
 export type Manufacturer = __Infer<typeof Manufacturer>;
 
+export const MyAccess = __t.object("MyAccess", {
+  role: __t.string(),
+  name: __t.string(),
+  unclaimed: __t.bool(),
+});
+export type MyAccess = __Infer<typeof MyAccess>;
+
+export const OrderLine = __t.object("OrderLine", {
+  id: __t.u64(),
+  purchaseOrderId: __t.u64(),
+  partId: __t.u64(),
+  quantity: __t.u32(),
+  received: __t.u32(),
+  supplierSku: __t.string(),
+  notes: __t.string(),
+  unitPrice: __t.f64(),
+});
+export type OrderLine = __Infer<typeof OrderLine>;
+
 export const Part = __t.object("Part", {
   id: __t.u64(),
   name: __t.string(),
@@ -39,6 +67,10 @@ export const Part = __t.object("Part", {
   notes: __t.string(),
   createdAt: __t.timestamp(),
   updatedAt: __t.timestamp(),
+  value: __t.string(),
+  package: __t.string(),
+  unit: __t.string(),
+  minQuantity: __t.u32(),
 });
 export type Part = __Infer<typeof Part>;
 
@@ -57,6 +89,7 @@ export const PartUsage = __t.object("PartUsage", {
   projectId: __t.u64(),
   quantity: __t.u32(),
   notes: __t.string(),
+  consumed: __t.u32(),
 });
 export type PartUsage = __Infer<typeof PartUsage>;
 
@@ -77,4 +110,38 @@ export const ProjectStatus = __t.object("ProjectStatus", {
   sortOrder: __t.i32(),
 });
 export type ProjectStatus = __Infer<typeof ProjectStatus>;
+
+export const PurchaseOrder = __t.object("PurchaseOrder", {
+  id: __t.u64(),
+  supplierId: __t.u64(),
+  orderRef: __t.string(),
+  orderedOn: __t.string(),
+  expectedOn: __t.string(),
+  cancelled: __t.bool(),
+  notes: __t.string(),
+  createdAt: __t.timestamp(),
+  updatedAt: __t.timestamp(),
+  currency: __t.string(),
+});
+export type PurchaseOrder = __Infer<typeof PurchaseOrder>;
+
+export const StockMovement = __t.object("StockMovement", {
+  id: __t.u64(),
+  partId: __t.u64(),
+  delta: __t.i64(),
+  quantityAfter: __t.u32(),
+  reason: __t.string(),
+  refId: __t.u64(),
+  note: __t.string(),
+  at: __t.timestamp(),
+  by: __t.identity(),
+});
+export type StockMovement = __Infer<typeof StockMovement>;
+
+export const Supplier = __t.object("Supplier", {
+  id: __t.u64(),
+  name: __t.string(),
+  website: __t.string(),
+});
+export type Supplier = __Infer<typeof Supplier>;
 

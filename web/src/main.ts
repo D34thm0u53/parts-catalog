@@ -1,14 +1,17 @@
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 
-import { app, currentRoute, href, rerender, setRenderer } from './app';
+import { app, canEdit, currentRoute, href, rerender, setRenderer } from './app';
 import { connect, saveSettings, type Settings } from './connection';
 import { snapshot } from './state';
-import { locationsView, manufacturersView, statusesView, typesView } from './views/lookups';
+import { locationsView, manufacturersView, statusesView, suppliersView, typesView } from './views/lookups';
+import { orderDetailView } from './views/order-detail';
+import { ordersView } from './views/orders';
 import { partDetailView } from './views/part-detail';
 import { partsView } from './views/parts';
 import { projectDetailView } from './views/project-detail';
 import { projectsView } from './views/projects';
 import { settingsView } from './views/settings';
+import { shortagesView } from './views/shortages';
 import './style.css';
 
 // ---------------------------------------------------------------------------------------------
@@ -66,9 +69,12 @@ document.addEventListener('visibilitychange', () => {
 const NAV: [string, string][] = [
   ['parts', 'Parts'],
   ['projects', 'Projects'],
+  ['orders', 'Orders'],
+  ['shopping', 'Shopping'],
   ['types', 'Types'],
   ['locations', 'Locations'],
   ['manufacturers', 'Manufacturers'],
+  ['suppliers', 'Suppliers'],
   ['statuses', 'Statuses'],
   ['settings', 'Settings'],
 ];
@@ -88,6 +94,12 @@ function body(): TemplateResult {
       return id ? partDetailView(c, id, params) : partsView(c, params);
     case 'projects':
       return id ? projectDetailView(c, id, params) : projectsView(c, params);
+    case 'orders':
+      return id ? orderDetailView(c, id, params) : ordersView(c, params);
+    case 'shopping':
+      return shortagesView(c);
+    case 'suppliers':
+      return suppliersView(c);
     case 'types':
       return typesView(c);
     case 'locations':
@@ -114,6 +126,9 @@ function shell(): TemplateResult {
           <span>${app.flash.text}</span>
           <button class="tiny" title="Dismiss" @click=${() => ((app.flash = null), rerender())}>×</button>
         </div>`
+      : nothing}
+    ${app.ready && !canEdit() && section !== 'settings'
+      ? html`<div class="readonly-banner">Read-only: you can browse, but changes need write access. <a href=${href('settings')}>How to get it</a></div>`
       : nothing}
     <main>${body()}</main>`;
 }

@@ -19,6 +19,10 @@ pub struct Part {
     pub notes: String,
     pub created_at: __sdk::Timestamp,
     pub updated_at: __sdk::Timestamp,
+    pub value: String,
+    pub package: String,
+    pub unit: String,
+    pub min_quantity: u32,
 }
 
 impl __sdk::InModule for Part {
@@ -41,6 +45,10 @@ pub struct PartCols {
     pub notes: __sdk::__query_builder::Col<Part, String>,
     pub created_at: __sdk::__query_builder::Col<Part, __sdk::Timestamp>,
     pub updated_at: __sdk::__query_builder::Col<Part, __sdk::Timestamp>,
+    pub value: __sdk::__query_builder::Col<Part, String>,
+    pub package: __sdk::__query_builder::Col<Part, String>,
+    pub unit: __sdk::__query_builder::Col<Part, String>,
+    pub min_quantity: __sdk::__query_builder::Col<Part, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for Part {
@@ -59,6 +67,10 @@ impl __sdk::__query_builder::HasCols for Part {
             notes: __sdk::__query_builder::Col::new(table_name, "notes"),
             created_at: __sdk::__query_builder::Col::new(table_name, "created_at"),
             updated_at: __sdk::__query_builder::Col::new(table_name, "updated_at"),
+            value: __sdk::__query_builder::Col::new(table_name, "value"),
+            package: __sdk::__query_builder::Col::new(table_name, "package"),
+            unit: __sdk::__query_builder::Col::new(table_name, "unit"),
+            min_quantity: __sdk::__query_builder::Col::new(table_name, "min_quantity"),
         }
     }
 }

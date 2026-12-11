@@ -2,7 +2,7 @@ use clap::Args;
 use serde_json::{json, Value};
 
 use super::Ctx;
-use crate::catalog::Catalog;
+use crate::catalog::{reserved, Catalog};
 use crate::error::{CliError, Result};
 use crate::json;
 use crate::module_bindings::Part;
@@ -31,7 +31,16 @@ pub fn resolve_requirements(c: &Catalog, reqs: Vec<Requirement>) -> (Vec<Need<'_
     let mut needs: Vec<Need> = Vec::new();
     let mut unresolved = Vec::new();
     for req in reqs {
-        match match_part(c, &req.reference) {
+        // Try the reference, then each fallback until something matches (a BOM row's part
+        // number may not be in the catalog while its value is).
+        let mut m = match_part(c, &req.reference);
+        for alt in &req.fallbacks {
+            if !matches!(m, Match::Missing) {
+                break;
+            }
+            m = match_part(c, alt);
+        }
+        match m {
             Match::Found(part, by) => {
                 if let Some(n) = needs.iter_mut().find(|n| n.part.id == part.id) {
                     n.quantity = n.quantity.saturating_add(req.quantity);
@@ -105,7 +114,9 @@ Each requirement is \"<qty> <part>\" (or just \"<part>\" for 1). Parts are match
 name or part number, a unique substring, or a unique `parts search` match. Every result shows how
 it was matched, so a loose match can be double-checked.
 
-Requirement file format (one per line, \"-\" reads stdin):
+Requirement file format (one per line, \"-\" reads stdin), or a BOM CSV from KiCad, EasyEDA or
+JLCPCB (Reference/Designator, Value/Comment, Footprint, Qty, MPN/LCSC Part columns; DNP rows are
+skipped; matched by part number, then value + package, then value):
   3 ESP32-S3-DevKitC-1
   10x 2N2222
   2 AMS1117 -- 3.3V rail       (text after \" -- \" is a note, used by `usage add/set`)
@@ -116,10 +127,12 @@ If a part name starts with a number, give the quantity explicitly (\"1 555 timer
 
 Statuses: ok, short (not enough available), ambiguous (several parts match; use an id),
 missing (nothing matches; similar parts are suggested). Exit code 2 unless everything is ok.
+Units on order (bought, not yet received) are shown next to a shortfall but not counted as available.
 
-\"Available\" is owned minus units assigned to any project. With --project, units already
-assigned to that project count towards its own requirements, so checking a project's own
-list after `usage set` still reports ok.
+\"Available\" is owned minus units reserved by any project. With --project, units already
+assigned to that project count towards its own requirements (reserved ones as available, built
+ones as already done), so checking a project's own list after `usage set` or `project build`
+still reports ok.
 
 Examples:
   parts check \"2 ESP32-S3\" \"1 BME280\" \"4 10k resistor\"
@@ -134,15 +147,19 @@ pub fn run(ctx: &Ctx, a: CheckArgs) -> Result<i32> {
     struct Row<'a> {
         n: &'a Need<'a>,
         assigned: u32,
+        built: u32,
         avail: i64,
         shortfall: i64,
     }
     let rows: Vec<Row> = needs
         .iter()
         .map(|n| {
-            let assigned = project.and_then(|p| c.find_usage(p.id, n.part.id)).map(|u| u.quantity).unwrap_or(0);
-            let avail = c.available(n.part) + assigned as i64;
-            Row { n, assigned, avail, shortfall: (n.quantity as i64 - avail).max(0) }
+            let usage = project.and_then(|p| c.find_usage(p.id, n.part.id));
+            let assigned = usage.map(|u| u.quantity).unwrap_or(0);
+            // Units already built into the project need nothing more; reserved ones count as its own.
+            let built = usage.map(|u| u.consumed).unwrap_or(0);
+            let avail = c.available(n.part) + usage.map(reserved).unwrap_or(0) as i64;
+            Row { n, assigned, built, avail, shortfall: (n.quantity as i64 - built as i64 - avail).max(0) }
         })
         .collect();
     let short = rows.iter().filter(|r| r.shortfall > 0).count();
@@ -161,11 +178,13 @@ pub fn run(ctx: &Ctx, a: CheckArgs) -> Result<i32> {
                     "quantity": r.n.quantity,
                     "available": r.avail,
                     "shortfall": r.shortfall,
+                    "on_order": c.on_order(r.n.part.id),
                     "notes": r.n.notes,
                     "part": json::part_ref(&c, r.n.part),
                 });
                 if project.is_some() {
                     v["assigned_to_project"] = json!(r.assigned);
+                    v["built_into_project"] = json!(r.built);
                 }
                 v
             })
@@ -202,7 +221,11 @@ pub fn run(ctx: &Ctx, a: CheckArgs) -> Result<i32> {
                     let refs = r.n.refs.iter().map(|x| format!("\"{x}\"")).collect::<Vec<_>>().join(", ");
                     let how = if matches!(r.n.by, MatchedBy::Id | MatchedBy::Exact) { String::new() } else { format!(" [{} match]", r.n.by.as_str()) };
                     vec![
-                        if r.shortfall > 0 { format!("SHORT {}", r.shortfall) } else { "ok".into() },
+                        match (r.shortfall, c.on_order(p.id)) {
+                            (0, _) => "ok".into(),
+                            (s, 0) => format!("SHORT {s}"),
+                            (s, o) => format!("SHORT {s} ({o} on order)"),
+                        },
                         r.n.quantity.to_string(),
                         r.avail.to_string(),
                         format!("#{} {}{mpn}", p.id, p.name),

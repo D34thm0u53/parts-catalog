@@ -4,6 +4,7 @@ import { live } from 'lit-html/directives/live.js';
 import { app, rerender } from '../app';
 import { DEFAULT_SETTINGS, type Settings } from '../connection';
 import { val } from '../ui';
+import { accessSection } from './access';
 
 let draft: { seq: number; s: Settings; showToken: boolean } | null = null;
 
@@ -41,9 +42,7 @@ export function settingsView(reconnect: (s: Settings) => void): TemplateResult {
         Status: <strong>${app.status}</strong>${app.statusMessage ? html` · <span class="muted">${app.statusMessage}</span>` : nothing}<br />
         ${identity ? html`Identity: <code class="wrap">${identity}</code>` : nothing}
       </p>
-      <p class="muted small">
-        Note: this database has no access control. Anyone who knows the server and database name can read and edit the catalog.
-      </p>
+      ${accessSection()}
     </section>`;
 }
 

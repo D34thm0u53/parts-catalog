@@ -3,7 +3,7 @@
 
 use crate::catalog::{Catalog, Row, Tree, TreeNode};
 use crate::error::{CliError, Result};
-use crate::module_bindings::{Manufacturer, Part, Project, ProjectStatus};
+use crate::module_bindings::{Manufacturer, Part, Project, ProjectStatus, PurchaseOrder, Supplier};
 use crate::search::{search_parts, suggest_parts};
 
 /// How a reference was matched.
@@ -11,6 +11,7 @@ use crate::search::{search_parts, suggest_parts};
 pub enum MatchedBy {
     Id,
     Exact,
+    Value,
     Partial,
     Search,
 }
@@ -20,6 +21,7 @@ impl MatchedBy {
         match self {
             Self::Id => "id",
             Self::Exact => "exact",
+            Self::Value => "value",
             Self::Partial => "partial",
             Self::Search => "search",
         }
@@ -47,6 +49,8 @@ type Search<'a, T> = Box<dyn Fn(&str) -> Vec<&'a T> + 'a>;
 struct Strategy<'a, T> {
     by_id: Box<dyn Fn(u64) -> Option<&'a T> + 'a>,
     exact: Finder<'a, T>,
+    /// Matches by electrical value (parts only); tried after exact names.
+    value: Option<Search<'a, T>>,
     partial: Finder<'a, T>,
     search: Option<Search<'a, T>>,
 }
@@ -76,6 +80,14 @@ fn resolve_with<'a, T: Row>(reference: &str, s: Strategy<'a, T>) -> Match<'a, T>
         }
         n if n > 1 => return Match::Ambiguous(combined),
         _ => {}
+    }
+    if let Some(by_value) = &s.value {
+        let hits = by_value(raw);
+        match hits.len() {
+            1 => return Match::Found(hits[0], MatchedBy::Value),
+            n if n > 1 => return Match::Ambiguous(hits),
+            _ => {}
+        }
     }
     let partial = (s.partial)(&n, raw);
     match partial.len() {
@@ -119,10 +131,32 @@ pub fn match_part<'a>(c: &'a Catalog, reference: &str) -> Match<'a, Part> {
         Strategy {
             by_id: Box::new(|id| c.part(id)),
             exact: Box::new(|n, _| c.parts.iter().filter(|p| norm(&p.name) == n || (!p.mpn.is_empty() && norm(&p.mpn) == n)).collect()),
+            value: Some(Box::new(|raw| match_by_value(c, raw))),
             partial: Box::new(|n, _| c.parts.iter().filter(|p| norm(&p.name).contains(n) || (!p.mpn.is_empty() && norm(&p.mpn).contains(n))).collect()),
             search: Some(Box::new(|raw| search_parts(c, raw, &c.parts))),
         },
     )
+}
+
+/// Parts whose value equals the value in `raw` ("10k", "100nF 0805", "4k7 resistor THT") and that
+/// contain every other word (package, type, ...). Empty if `raw` has no value, or several.
+fn match_by_value<'a>(c: &'a Catalog, raw: &str) -> Vec<&'a Part> {
+    let words: Vec<&str> = raw.split_whitespace().collect();
+    // Package sizes like "0805" read as numbers: skip those, and prefer a value with a
+    // multiplier or unit ("10k") over a bare number when there are several.
+    let mut values: Vec<(usize, crate::value::Value)> = words
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| !(w.starts_with('0') && w.chars().nth(1).is_some_and(|ch| ch.is_ascii_digit())))
+        .filter_map(|(i, w)| crate::value::parse(w).map(|v| (i, v)))
+        .collect();
+    if values.len() > 1 {
+        values.retain(|&(i, _)| words[i].contains(|ch: char| !ch.is_ascii_digit() && ch != '.'));
+    }
+    let [(at, v)] = values[..] else { return Vec::new() };
+    let rest: String = words.iter().enumerate().filter(|&(i, _)| i != at).map(|(_, w)| *w).collect::<Vec<_>>().join(" ");
+    let with_value: Vec<&Part> = c.parts.iter().filter(|p| crate::value::parse(&p.value).is_some_and(|pv| pv.same(&v))).collect();
+    if rest.is_empty() { with_value } else { search_parts(c, &rest, with_value) }
 }
 
 pub fn part_label(c: &Catalog, p: &Part) -> String {
@@ -179,6 +213,7 @@ fn match_tree<'a, T: TreeNode>(tree: &'a Tree<T>, reference: &str) -> Match<'a, 
                 let rooted: Vec<&T> = hits.iter().copied().filter(|node| segments(tree, node.id()).len() == want.len()).collect();
                 if hits.len() > 1 && rooted.len() == 1 { rooted } else { sorted(tree, hits) }
             }),
+            value: None,
             partial: Box::new(|_, raw| {
                 let want = split_path(raw);
                 if want.is_empty() {
@@ -231,7 +266,7 @@ trait Named: Row {
 macro_rules! named {
     ($($t:ty),*) => { $(impl Named for $t { fn name(&self) -> &str { &self.name } })* };
 }
-named!(Project, Manufacturer, ProjectStatus);
+named!(Project, Manufacturer, ProjectStatus, Supplier);
 
 fn resolve_named<'a, T: Named>(rows: &'a [T], reference: &str, what: &str, what_plural: &str) -> Result<&'a T> {
     let m = resolve_with(
@@ -239,6 +274,7 @@ fn resolve_named<'a, T: Named>(rows: &'a [T], reference: &str, what: &str, what_
         Strategy {
             by_id: Box::new(|id| rows.iter().find(|r| r.id() == id)),
             exact: Box::new(|n, _| rows.iter().filter(|r| norm(r.name()) == n).collect()),
+            value: None,
             partial: Box::new(|n, _| {
                 let prefix: Vec<&T> = rows.iter().filter(|r| norm(r.name()).starts_with(n)).collect();
                 if prefix.len() == 1 { prefix } else { rows.iter().filter(|r| norm(r.name()).contains(n)).collect() }
@@ -280,6 +316,35 @@ pub fn resolve_status_id(c: &Catalog, reference: &str) -> Result<u64> {
     if is_none(reference) { Ok(0) } else { resolve_status(c, reference).map(|s| s.id) }
 }
 
+pub fn resolve_supplier<'a>(c: &'a Catalog, reference: &str) -> Result<&'a Supplier> {
+    resolve_named(&c.suppliers, reference, "supplier", "suppliers")
+}
+
+/// An order by id (`#7` or `7`) or by its reference (exact, then a unique substring). A bare
+/// number that is both an id and another order's reference is ambiguous.
+pub fn resolve_order<'a>(c: &'a Catalog, reference: &str) -> Result<&'a PurchaseOrder> {
+    let m = resolve_with(
+        reference,
+        Strategy {
+            by_id: Box::new(|id| c.order(id)),
+            exact: Box::new(|n, _| c.orders.iter().filter(|o| !o.order_ref.is_empty() && norm(&o.order_ref) == n).collect()),
+            value: None,
+            partial: Box::new(|n, _| c.orders.iter().filter(|o| norm(&o.order_ref).contains(n)).collect()),
+            search: None,
+        },
+    );
+    match m {
+        Match::Found(o, _) => Ok(o),
+        Match::Ambiguous(list) => Err(ambiguous(
+            "orders",
+            reference,
+            &list.iter().map(|o| o.id).collect::<Vec<_>>(),
+            list.iter().map(|o| format!("#{} {} ({}, {})", o.id, c.order_label(o), o.ordered_on, c.order_status(o).as_str())).collect(),
+        )),
+        Match::Missing => Err(CliError::new(format!("No order matches \"{reference}\". Run `parts order list --all` to see them all."))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +380,10 @@ mod tests {
         assert_eq!(name(&c, "555"), "555 timer"); // substring; no part #555
         assert_eq!(name(&c, "2"), "ambiguous"); // part #2 vs part number "2"
         assert_eq!(name(&c, "#2"), "ESP32-C3 SuperMini"); // "#" forces the id
+        // By value, however it is written, narrowed by the other words.
+        assert!(matches!(match_part(&c, "4700R"), Match::Found(p, MatchedBy::Value) if p.id == 7));
+        assert!(matches!(match_part(&c, "0.1uF 0805"), Match::Found(p, MatchedBy::Value) if p.id == 8));
+        assert_eq!(name(&c, "100n"), "ambiguous");
     }
 
     #[test]

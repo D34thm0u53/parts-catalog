@@ -2,16 +2,21 @@
 //!
 //! Classifications (part types, storage locations, manufacturers, project statuses) are rows in
 //! lookup tables, and parts and projects reference them by id. The web client subscribes to every
-//! table and filters locally.
+//! public table and filters locally.
+//!
+//! Anyone can read. Only identities in the `editor` table can write (see `reducers::editor`).
 
 use spacetimedb::{reducer, ReducerContext};
 
 mod reducers;
 mod seed;
+mod stock;
 mod tables;
 mod validate;
 
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) -> Result<(), String> {
+    // Whoever publishes a fresh database becomes its first admin.
+    reducers::editor::insert_editor(ctx, ctx.sender(), "Publisher", true)?;
     seed::seed(ctx)
 }

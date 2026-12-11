@@ -1,5 +1,6 @@
 use spacetimedb::{reducer, ReducerContext, Table};
 
+use crate::reducers::editor::require_editor;
 use crate::tables::{project, project_status, ProjectStatus};
 use crate::validate::{clean_name, same_name};
 
@@ -19,11 +20,13 @@ pub fn insert_project_status(ctx: &ReducerContext, name: &str, sort_order: i32) 
 
 #[reducer]
 pub fn create_project_status(ctx: &ReducerContext, name: String, sort_order: i32) -> Result<(), String> {
+    require_editor(ctx)?;
     insert_project_status(ctx, &name, sort_order).map(|_| ())
 }
 
 #[reducer]
 pub fn update_project_status(ctx: &ReducerContext, id: u64, name: String, sort_order: i32) -> Result<(), String> {
+    require_editor(ctx)?;
     ctx.db.project_status().id().find(id).ok_or(format!("Status {id} does not exist"))?;
     let name = clean_name(&name, "Status")?;
     check_unique(ctx, &name, id)?;
@@ -34,6 +37,7 @@ pub fn update_project_status(ctx: &ReducerContext, id: u64, name: String, sort_o
 /// Deletes a status. Blocked while projects use it.
 #[reducer]
 pub fn delete_project_status(ctx: &ReducerContext, id: u64) -> Result<(), String> {
+    require_editor(ctx)?;
     ctx.db.project_status().id().find(id).ok_or(format!("Status {id} does not exist"))?;
     let projects = ctx.db.project().project_status_id().filter(id).count();
     if projects > 0 {

@@ -38,7 +38,14 @@ const TYPES: &[Node] = &[
         ]),
         Node("IC", &[]),
     ]),
-    Node("Passive", &[Node("Resistor", &[]), Node("Capacitor", &[]), Node("Inductor", &[])]),
+    Node("Passive", &[
+        Node("Resistor", &[]),
+        Node("Capacitor", &[]),
+        Node("Inductor", &[]),
+        Node("Crystal & Oscillator", &[]),
+        Node("Fuse", &[]),
+    ]),
+    Node("Connector", &[Node("Header", &[]), Node("JST", &[]), Node("Terminal Block", &[]), Node("USB", &[])]),
     Node("Electromechanical", &[
         Node("Motor", &[Node("DC", &[]), Node("Stepper", &[]), Node("Servo", &[])]),
         Node("Relay", &[]),
@@ -50,6 +57,10 @@ const TYPES: &[Node] = &[
         Node("Power", &[]),
         Node("Communication", &[]),
     ]),
+    Node("Power", &[Node("Battery", &[]), Node("Battery Holder", &[])]),
+    Node("Wire & Cable", &[]),
+    Node("Hardware", &[Node("Screw & Nut", &[]), Node("Standoff", &[]), Node("Enclosure", &[])]),
+    Node("Consumable", &[Node("Solder", &[]), Node("Heat Shrink", &[])]),
 ];
 
 const STATUSES: &[&str] = &["Planned", "Active", "Complete", "Archived"];

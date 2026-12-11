@@ -87,6 +87,15 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** This browser's access level: 'admin' and 'editor' can write; 'read-only' can only look. */
+export function access(): 'admin' | 'editor' | 'read-only' {
+  if (!app.conn || !app.ready) return 'read-only';
+  const role = [...app.conn.db.myAccess.iter()][0]?.role;
+  return role === 'admin' || role === 'editor' ? role : 'read-only';
+}
+
+export const canEdit = (): boolean => access() !== 'read-only';
+
 /**
  * Runs a reducer call. Shows `okText` on success or the server's error message on failure.
  * Returns whether it succeeded.
@@ -95,6 +104,10 @@ export async function act(fn: (conn: DbConnection) => Promise<unknown>, okText?:
   const conn = app.conn;
   if (!conn || app.status !== 'connected') {
     flash(false, 'Not connected');
+    return false;
+  }
+  if (!canEdit()) {
+    flash(false, 'Read-only: this browser is not an editor. See Settings › Access.');
     return false;
   }
   try {

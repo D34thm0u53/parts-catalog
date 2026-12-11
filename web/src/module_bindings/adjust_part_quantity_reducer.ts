@@ -13,4 +13,5 @@ import {
 export default {
   id: __t.u64(),
   delta: __t.i32(),
+  note: __t.string(),
 };

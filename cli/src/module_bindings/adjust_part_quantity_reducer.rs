@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct AdjustPartQuantityArgs {
     pub id: u64,
     pub delta: i32,
+    pub note: String,
 }
 
 impl From<AdjustPartQuantityArgs> for super::Reducer {
@@ -16,6 +17,7 @@ impl From<AdjustPartQuantityArgs> for super::Reducer {
         Self::AdjustPartQuantity {
             id: args.id,
             delta: args.delta,
+            note: args.note,
         }
     }
 }
@@ -35,8 +37,8 @@ pub trait adjust_part_quantity {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`adjust_part_quantity:adjust_part_quantity_then`] to run a callback after the reducer completes.
-    fn adjust_part_quantity(&self, id: u64, delta: i32) -> __sdk::Result<()> {
-        self.adjust_part_quantity_then(id, delta, |_, _| {})
+    fn adjust_part_quantity(&self, id: u64, delta: i32, note: String) -> __sdk::Result<()> {
+        self.adjust_part_quantity_then(id, delta, note, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `adjust_part_quantity` to run as soon as possible,
@@ -49,6 +51,7 @@ pub trait adjust_part_quantity {
         &self,
         id: u64,
         delta: i32,
+        note: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -61,12 +64,13 @@ impl adjust_part_quantity for super::RemoteReducers {
         &self,
         id: u64,
         delta: i32,
+        note: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(AdjustPartQuantityArgs { id, delta }, callback)
+            .invoke_reducer_with_callback(AdjustPartQuantityArgs { id, delta, note }, callback)
     }
 }

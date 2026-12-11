@@ -1,21 +1,41 @@
 use crate::catalog::{natural_cmp, Catalog};
 use crate::module_bindings::Part;
+use crate::value;
 
 pub fn terms(query: &str) -> Vec<String> {
     query.to_lowercase().split_whitespace().map(String::from).collect()
 }
 
 fn haystack(c: &Catalog, p: &Part) -> String {
-    [&p.name, &p.mpn, &p.description, &p.notes, &c.manufacturer_name(p.manufacturer_id), &c.type_path(p.part_type_id)]
+    [&p.name, &p.mpn, &p.value, &p.package, &p.description, &p.notes, &c.manufacturer_name(p.manufacturer_id), &c.type_path(p.part_type_id)]
         .map(|s| s.as_str())
         .join("\n")
         .to_lowercase()
 }
 
-/// Parts where every term appears somewhere in the name, part number, description, notes,
-/// manufacturer or type path. Parts whose name or part number contain more of the terms come first.
+/// A search term: its text, and its value if it reads as one ("10k", "100nF").
+struct Term {
+    text: String,
+    value: Option<value::Value>,
+}
+
+impl Term {
+    fn new(text: String) -> Self {
+        Self { value: value::parse(&text), text }
+    }
+
+    /// The term appears in the haystack, or it is a value equal to the part's value
+    /// (so "10k" finds a part whose value is "10000" or "10kΩ").
+    fn matches(&self, hay: &str, p: &Part) -> bool {
+        hay.contains(self.text.as_str()) || self.value.is_some_and(|v| value::parse(&p.value).is_some_and(|pv| pv.same(&v)))
+    }
+}
+
+/// Parts where every term appears somewhere in the name, part number, value, package,
+/// description, notes, manufacturer or type path (a value term also matches an equal value written
+/// differently). Parts whose name or part number contain more of the terms come first.
 pub fn search_parts<'a>(c: &Catalog, query: &str, pool: impl IntoIterator<Item = &'a Part>) -> Vec<&'a Part> {
-    let t = terms(query);
+    let t: Vec<Term> = terms(query).into_iter().map(Term::new).collect();
     let mut scored: Vec<(&Part, usize)> = pool
         .into_iter()
         .filter_map(|p| {
@@ -23,11 +43,11 @@ pub fn search_parts<'a>(c: &Catalog, query: &str, pool: impl IntoIterator<Item =
                 return Some((p, 0));
             }
             let hay = haystack(c, p);
-            if !t.iter().all(|term| hay.contains(term.as_str())) {
+            if !t.iter().all(|term| term.matches(&hay, p)) {
                 return None;
             }
             let id = format!("{}\n{}", p.name, p.mpn).to_lowercase();
-            Some((p, t.iter().filter(|term| id.contains(term.as_str())).count()))
+            Some((p, t.iter().filter(|term| id.contains(term.text.as_str())).count()))
         })
         .collect();
     scored.sort_by(|(a, sa), (b, sb)| sb.cmp(sa).then_with(|| natural_cmp(&a.name, &b.name)));
@@ -69,5 +89,14 @@ mod tests {
         assert_eq!(names(&c, "esp32 s3"), ["ESP32-S3-DevKitC-1"]);
         assert_eq!(names(&c, "passive 10k"), ["10k resistor"]);
         assert_eq!(names(&c, "regulator"), ["7805"]);
+    }
+
+    #[test]
+    fn value_terms_match_equal_values() {
+        let c = fixture::catalog();
+        assert_eq!(names(&c, "4.7kΩ"), ["Resistor 4k7 THT"]);
+        assert_eq!(names(&c, "4700 tht"), ["Resistor 4k7 THT"]);
+        assert_eq!(names(&c, "0.1uF"), ["Cap 100n 0805", "Ceramic cap"]);
+        assert_eq!(names(&c, "0.1uF 0805"), ["Cap 100n 0805"]);
     }
 }

@@ -1,4 +1,4 @@
-//! Part types and locations (trees), manufacturers and project statuses.
+//! Part types and locations (trees), manufacturers, suppliers and project statuses.
 
 use clap::{Args, Subcommand};
 use serde_json::json;
@@ -10,7 +10,7 @@ use crate::catalog::{Catalog, Tree, TreeNode};
 use crate::error::Result;
 use crate::module_bindings::*;
 use crate::output::{fields, print, print_json, table};
-use crate::resolve::{resolve_location_id, resolve_manufacturer, resolve_status, resolve_type_id};
+use crate::resolve::{resolve_location_id, resolve_manufacturer, resolve_status, resolve_supplier, resolve_type_id};
 use crate::session::{ReducerCallback, Session};
 use crate::{fail, json};
 
@@ -387,6 +387,85 @@ pub fn run_manufacturer(ctx: &Ctx, cmd: Option<ManufacturerCmd>) -> Result<i32> 
             super::require_yes(yes, &format!("manufacturer #{} \"{}\"", m.id, m.name))?;
             s.call(|r, cb| r.delete_manufacturer_then(m.id, cb))?;
             if ctx.json { print_json(&json!({"deleted": {"id": m.id, "name": m.name}})) } else { print(&format!("Deleted manufacturer #{} \"{}\"", m.id, m.name)) }
+        }
+    }
+    Ok(0)
+}
+
+// --- Suppliers -----------------------------------------------------------------------------------
+
+#[derive(Subcommand)]
+pub enum SupplierCmd {
+    /// List suppliers with order counts
+    List,
+    /// Create a supplier
+    Add {
+        name: String,
+        /// Website
+        #[arg(short, long)]
+        website: Option<String>,
+    },
+    /// Rename a supplier or change its website
+    Edit {
+        supplier: String,
+        /// New name
+        #[arg(short, long)]
+        name: Option<String>,
+        /// Website
+        #[arg(short, long)]
+        website: Option<String>,
+    },
+    /// Delete a supplier (only when no orders are from it)
+    Delete {
+        supplier: String,
+        /// Confirm the deletion
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+pub fn run_supplier(ctx: &Ctx, cmd: Option<SupplierCmd>) -> Result<i32> {
+    let s = &ctx.s;
+    match cmd.unwrap_or(SupplierCmd::List) {
+        SupplierCmd::List => {
+            let c = s.catalog();
+            if ctx.json {
+                print_json(&json!(c.suppliers.iter().map(|x| json::supplier(&c, x)).collect::<Vec<_>>()));
+            } else if c.suppliers.is_empty() {
+                print("No suppliers yet.");
+            } else {
+                let rows: Vec<Vec<String>> = c
+                    .suppliers
+                    .iter()
+                    .map(|x| vec![x.id.to_string(), x.name.clone(), c.orders.iter().filter(|o| o.supplier_id == x.id).count().to_string(), x.website.clone()])
+                    .collect();
+                print(&table(&["ID", "NAME", "ORDERS", "WEBSITE"], &rows, ""));
+            }
+        }
+        SupplierCmd::Add { name, website } => {
+            let id = s.create(|c| c.suppliers.iter().map(|x| x.id).collect(), |r, cb| r.create_supplier_then(name, website.unwrap_or_default(), cb))?;
+            let c = s.catalog();
+            let x = c.supplier(id).expect("created supplier");
+            if ctx.json { print_json(&json::supplier(&c, x)) } else { print(&format!("Created supplier #{} {}", x.id, x.name)) }
+        }
+        SupplierCmd::Edit { supplier, name, website } => {
+            if name.is_none() && website.is_none() {
+                fail!("Nothing to change: pass --name and/or --website");
+            }
+            let c = s.catalog();
+            let x = resolve_supplier(&c, &supplier)?;
+            let id = x.id;
+            s.call(|r, cb| r.update_supplier_then(id, name.unwrap_or(x.name.clone()), website.unwrap_or(x.website.clone()), cb))?;
+            let c = s.catalog();
+            let x = c.supplier(id).expect("updated supplier");
+            if ctx.json { print_json(&json::supplier(&c, x)) } else { print(&format!("Updated supplier #{} {}", x.id, x.name)) }
+        }
+        SupplierCmd::Delete { supplier, yes } => {
+            let c = s.catalog();
+            let x = resolve_supplier(&c, &supplier)?;
+            super::require_yes(yes, &format!("supplier #{} \"{}\"", x.id, x.name))?;
+            s.call(|r, cb| r.delete_supplier_then(x.id, cb))?;
+            if ctx.json { print_json(&json!({"deleted": {"id": x.id, "name": x.name}})) } else { print(&format!("Deleted supplier #{} \"{}\"", x.id, x.name)) }
         }
     }
     Ok(0)

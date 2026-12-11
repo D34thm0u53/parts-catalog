@@ -72,7 +72,7 @@ fn gather<'a>(c: &'a Catalog, a: &BatchArgs) -> Result<Vec<Need<'a>>> {
             if qty == 0 {
                 fail!("--qty must be at least 1");
             }
-            vec![Requirement { line: 1, reference: a.items[0].clone(), quantity: qty, notes: None }]
+            vec![Requirement { line: 1, reference: a.items[0].clone(), quantity: qty, notes: None, fallbacks: Vec::new() }]
         }
         None => requirements::collect(&a.items, a.file.as_deref())?,
     };
@@ -221,13 +221,14 @@ pub fn run(ctx: &Ctx, cmd: Option<UsageCmd>) -> Result<i32> {
                             u.part_id.to_string(),
                             c.part_name(u.part_id).to_string(),
                             u.quantity.to_string(),
+                            if u.consumed == 0 { "-".into() } else { u.consumed.to_string() },
                             p.map(|p| c.available(p).to_string()).unwrap_or_default(),
                             if loc.is_empty() { "-".into() } else { loc },
                             u.notes.clone(),
                         ]
                     })
                     .collect();
-                print(&table(&["PROJECT", "PART", "NAME", "QTY", "AVAIL", "LOCATION", "NOTES"], &body, ""));
+                print(&table(&["PROJECT", "PART", "NAME", "QTY", "BUILT", "AVAIL", "LOCATION", "NOTES"], &body, ""));
             }
         }
         UsageCmd::Add(a) => {

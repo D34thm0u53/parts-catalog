@@ -136,6 +136,9 @@ table.list tr:last-child td { border-bottom: none; }
 .notes-input { min-width: 8em; border-color: transparent; background: transparent; }
 .notes-input:hover, .notes-input:focus { border-color: var(--border); background: var(--card); }
 .row-actions { display: flex; gap: 0.3rem; justify-content: flex-end; white-space: nowrap; }
+/* On a <td>, flex would pull it out of table layout (staggered borders, column overflow). */
+td.row-actions { display: table-cell; text-align: right; width: 1%; }
+td.row-actions > * + * { margin-left: 0.3rem; }
 
 .tree { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
 .tree-row { border-bottom: 1px solid var(--border); }
@@ -144,6 +147,15 @@ table.list tr:last-child td { border-bottom: none; }
 .tree-line { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem 0.4rem calc(0.6rem + var(--depth) * 1.4rem); flex-wrap: wrap; }
 .tree-line:hover { background: var(--row-hover); }
 .tree-line .row-actions { margin-left: auto; }
+.ok-text { color: #22a559; }
+.section-head { margin: 1.6rem 0 0.6rem; }
+.section-head h2 { margin: 0; }
+label.check { flex-direction: row; align-items: center; gap: 0.35rem; color: var(--fg); font-size: 0.95rem; }
+label.check input { width: auto; }
+.badge.status-open { color: var(--accent); border-color: var(--accent); }
+.badge.status-partial { color: var(--warn); border-color: var(--warn); }
+.badge.status-received { color: #22a559; border-color: #22a559; }
+.badge.overdue { color: var(--danger); border-color: var(--danger); }
 .badge { font-size: 0.75rem; padding: 0 0.45rem; border-radius: 999px; background: var(--row-hover); color: var(--muted); border: 1px solid var(--border); }
 
 @media (max-width: 680px) {
@@ -155,3 +167,13 @@ table.list tr:last-child td { border-bottom: none; }
   main { padding: 0.75rem 0.5rem; }
   table.list th, table.list td { padding: 0.4rem 0.4rem; }
 }
+.badge.low { color: var(--warn); border-color: var(--warn); }
+.hint { color: var(--warn); font-size: 0.85rem; }
+.bom-results td { vertical-align: middle; }
+.status-ok { color: #22a559; font-weight: 600; }
+.status-short, .status-ambiguous { color: var(--warn); font-weight: 600; }
+.status-missing { color: var(--danger); font-weight: 600; }
+.history-reason { text-transform: capitalize; }
+.price-input { width: 6.5em; }
+
+.readonly-banner { background: var(--err-bg); padding: 0.4rem 1rem; font-size: 0.9rem; text-align: center; }

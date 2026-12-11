@@ -11,15 +11,20 @@ mod output;
 mod requirements;
 mod resolve;
 mod search;
+mod value;
 mod session;
 
 use clap::{Parser, Subcommand};
 
+use commands::access::{AccessCmd, ACCESS_HELP};
 use commands::check::{CheckArgs, CHECK_HELP};
 use commands::config_cmd::ConfigCmd;
-use commands::lookups::{Kind, ManufacturerCmd, StatusCmd, TreeCmd};
+use commands::lookups::{Kind, ManufacturerCmd, StatusCmd, SupplierCmd, TreeCmd};
+use commands::orders::{OrderCmd, ORDER_HELP};
 use commands::parts::{PartCmd, SearchArgs};
 use commands::projects::ProjectCmd;
+use commands::shortages::{ShortagesArgs, SHORTAGES_HELP};
+use commands::transfer::{ExportArgs, ImportArgs, EXPORT_HELP, IMPORT_HELP};
 use commands::usage::UsageCmd;
 use commands::where_::{WhereArgs, WHERE_HELP};
 use commands::Ctx;
@@ -50,6 +55,9 @@ Output and exit codes:
   Add --json to any command for structured output. Errors go to stderr with exit code 1;
   `parts check` exits 2 when something is short or not found. Deletes need --yes.
 
+Access:
+  Anyone can read. Changes need write access (`parts access` shows whether you have it).
+
 Settings: --host/--db, then PARTS_CATALOG_HOST/PARTS_CATALOG_DB, then `parts config set`.";
 
 #[derive(Parser)]
@@ -70,8 +78,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Find parts: every term must appear in the name, part number, description, notes, manufacturer or type
-    #[command(after_help = "Matching is case-insensitive and order-independent, so \"esp32 s3\" also finds parts whose\ntype is \"... > ESP32 > ESP32-S3\". Results with more terms in the name or part number come first.\n\nExamples:\n  parts search esp32\n  parts search mosfet n-channel --in-stock\n  parts search 10k resistor --location \"Shelf A\"")]
+    /// Find parts: every term must appear in the name, part number, value, package, description, notes, manufacturer or type
+    #[command(after_help = "Matching is case-insensitive and order-independent, so \"esp32 s3\" also finds parts whose\ntype is \"... > ESP32 > ESP32-S3\". A value term also matches the same value written differently\n(\"4k7\" finds a part whose value is 4.7kΩ). Results with more terms in the name or part number come first.\n\nExamples:\n  parts search esp32\n  parts search mosfet n-channel --in-stock\n  parts search 10k 0805 --location \"Shelf A\"")]
     Search(SearchArgs),
     /// Check whether the catalog has everything on a parts list (exit code 2 if not)
     #[command(after_help = CHECK_HELP)]
@@ -79,13 +87,22 @@ enum Command {
     /// Show where parts are stored, grouped by location (with --project: a pick list)
     #[command(after_help = WHERE_HELP)]
     Where(WhereArgs),
-    /// Parts: list, show, add, edit, adjust quantity, delete
+    /// What to buy: parts short for projects or below their minimum (optionally as a new order)
+    #[command(alias = "shopping", after_help = SHORTAGES_HELP)]
+    Shortages(ShortagesArgs),
+    /// Write the whole catalog to JSON (backup) or the parts to CSV
+    #[command(after_help = EXPORT_HELP)]
+    Export(ExportArgs),
+    /// Add or update parts from a CSV file (e.g. an existing spreadsheet)
+    #[command(after_help = IMPORT_HELP)]
+    Import(ImportArgs),
+    /// Parts: list, show, add, edit, adjust quantity, history, delete
     #[command(alias = "parts")]
     Part {
         #[command(subcommand)]
         cmd: Option<PartCmd>,
     },
-    /// Projects: list, show (with parts), add, edit, delete
+    /// Projects: list, show (with parts), add, edit, build, delete
     #[command(alias = "projects")]
     Project {
         #[command(subcommand)]
@@ -96,6 +113,18 @@ enum Command {
     Usage {
         #[command(subcommand)]
         cmd: Option<UsageCmd>,
+    },
+    /// Supplier orders: parts bought but not yet arrived (list, show, add, receive, ...)
+    #[command(aliases = ["orders", "po"], after_help = ORDER_HELP)]
+    Order {
+        #[command(subcommand)]
+        cmd: Option<OrderCmd>,
+    },
+    /// Suppliers you order from (list, add, edit, delete)
+    #[command(alias = "suppliers")]
+    Supplier {
+        #[command(subcommand)]
+        cmd: Option<SupplierCmd>,
     },
     /// Storage locations, a tree like Shelf A > Drawer 3 > Bin 12
     #[command(aliases = ["locations", "loc"])]
@@ -121,6 +150,12 @@ enum Command {
         #[command(subcommand)]
         cmd: Option<StatusCmd>,
     },
+    /// Who can change the catalog: your identity, editors, granting write access
+    #[command(aliases = ["whoami", "editors"], after_help = ACCESS_HELP)]
+    Access {
+        #[command(subcommand)]
+        cmd: Option<AccessCmd>,
+    },
     /// Which server and database to use (show, set, unset)
     Config {
         #[command(subcommand)]
@@ -138,13 +173,19 @@ fn run(cli: Cli) -> Result<i32> {
         Command::Search(a) => commands::parts::search(&ctx, a),
         Command::Check(a) => commands::check::run(&ctx, a),
         Command::Where(a) => commands::where_::run(&ctx, a),
+        Command::Shortages(a) => commands::shortages::run(&ctx, a),
+        Command::Export(a) => commands::transfer::export(&ctx, a),
+        Command::Import(a) => commands::transfer::import(&ctx, a),
         Command::Part { cmd } => commands::parts::run(&ctx, cmd),
         Command::Project { cmd } => commands::projects::run(&ctx, cmd),
         Command::Usage { cmd } => commands::usage::run(&ctx, cmd),
+        Command::Order { cmd } => commands::orders::run(&ctx, cmd),
+        Command::Supplier { cmd } => commands::lookups::run_supplier(&ctx, cmd),
         Command::Location { cmd } => commands::lookups::run_tree(&ctx, Kind::Location, cmd),
         Command::Type { cmd } => commands::lookups::run_tree(&ctx, Kind::Type, cmd),
         Command::Manufacturer { cmd } => commands::lookups::run_manufacturer(&ctx, cmd),
         Command::Status { cmd } => commands::lookups::run_status(&ctx, cmd),
+        Command::Access { cmd } => commands::access::run(&ctx, cmd),
         Command::Config { .. } => unreachable!("handled above"),
     }
 }

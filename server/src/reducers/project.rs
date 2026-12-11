@@ -1,5 +1,6 @@
 use spacetimedb::{reducer, ReducerContext, Table};
 
+use crate::reducers::editor::require_editor;
 use crate::tables::{part_usage, project, project_status, Project};
 use crate::validate::{clean_name, clean_text, MAX_LONG_LEN, MAX_SHORT_LEN};
 
@@ -29,6 +30,7 @@ pub fn create_project(
     description: String,
     url: String,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     let f = check(ctx, &name, project_status_id, &description, &url)?;
     ctx.db.project().insert(Project {
         id: 0,
@@ -51,6 +53,7 @@ pub fn update_project(
     description: String,
     url: String,
 ) -> Result<(), String> {
+    require_editor(ctx)?;
     let existing = ctx.db.project().id().find(id).ok_or(format!("Project {id} does not exist"))?;
     let f = check(ctx, &name, project_status_id, &description, &url)?;
     ctx.db.project().id().update(Project {
@@ -67,6 +70,7 @@ pub fn update_project(
 /// Deletes a project and its part assignments (the parts themselves are kept).
 #[reducer]
 pub fn delete_project(ctx: &ReducerContext, id: u64) -> Result<(), String> {
+    require_editor(ctx)?;
     ctx.db.project().id().find(id).ok_or(format!("Project {id} does not exist"))?;
     ctx.db.part_usage().project_id().delete(id);
     ctx.db.project().id().delete(id);
