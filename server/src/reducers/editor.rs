@@ -1,6 +1,10 @@
 //! Write access. Every table is readable by anyone; every reducer that changes data first calls
 //! [`require_editor`]. Admins manage the `editor` table.
 //!
+//! **Currently open:** [`require_editor`] lets every identity write, and `my_access` reports
+//! "editor" for anyone not in the table. The `editor` table and admin reducers are kept (so the
+//! schema is unchanged) and enforcement can be switched back on in [`require_editor`] and `my_access`.
+//!
 //! Bootstrapping: a fresh database makes its publisher an admin in `init`. A database that
 //! already existed before access control can be claimed once with `claim_admin`, which only works
 //! while the `editor` table is empty.
@@ -31,8 +35,8 @@ pub fn my_access(ctx: &ViewContext) -> Option<MyAccess> {
     Some(MyAccess {
         role: match &me {
             Some(e) if e.admin => "admin",
-            Some(_) => "editor",
-            None => "read-only",
+            // Write access is open to everyone (see module docs), so non-editors can write too.
+            _ => "editor",
         }
         .into(),
         name: me.map(|e| e.name).unwrap_or_default(),
@@ -49,12 +53,10 @@ pub fn editor_list(ctx: &ViewContext) -> Vec<Editor> {
     }
 }
 
-/// Fails unless the caller is an editor. Call it first in every reducer that writes.
-pub fn require_editor(ctx: &ReducerContext) -> Result<(), String> {
-    match ctx.db.editor().identity().find(ctx.sender()) {
-        Some(_) => Ok(()),
-        None => Err(format!("Read-only access: identity {} is not an editor", ctx.sender())),
-    }
+/// Call it first in every reducer that writes. Write access is currently open to everyone, so it
+/// always succeeds. To enforce the `editor` table again, fail when the caller isn't in it.
+pub fn require_editor(_ctx: &ReducerContext) -> Result<(), String> {
+    Ok(())
 }
 
 fn require_admin(ctx: &ReducerContext) -> Result<(), String> {

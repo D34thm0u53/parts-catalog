@@ -4,7 +4,7 @@
 //! lookup tables, and parts and projects reference them by id. The web client subscribes to every
 //! public table and filters locally.
 //!
-//! Anyone can read. Only identities in the `editor` table can write (see `reducers::editor`).
+//! Anyone can read and write. The `editor` table exists but isn't enforced (see `reducers::editor`).
 
 use spacetimedb::{reducer, ReducerContext};
 
