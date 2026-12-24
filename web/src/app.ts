@@ -87,7 +87,10 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** This browser's access level: 'admin' and 'editor' can write; 'read-only' can only look. */
+/**
+ * This browser's access level: 'admin' and 'editor' can write; 'read-only' can only look.
+ * The server currently reports at least 'editor' for everyone (write access is open).
+ */
 export function access(): 'admin' | 'editor' | 'read-only' {
   if (!app.conn || !app.ready) return 'read-only';
   const role = [...app.conn.db.myAccess.iter()][0]?.role;
