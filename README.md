@@ -122,9 +122,11 @@ parts order receive 270012345                      # it arrived: adds the units 
 
 ## Access
 
-Anyone who knows the server and database name can **read** the catalog. Only identities in the `editor` table can **change** it: every reducer checks the caller first (`server/src/reducers/editor.rs`). Admins can also see the editor list and add and remove editors. The `editor` table is private: other clients only learn their own role. The last admin can't be removed or demoted.
+> **Write access is currently open.** Anyone who knows the server and database name can read **and change** the catalog. `require_editor` in `server/src/reducers/editor.rs` always succeeds, and `my_access` reports `editor` for everyone not in the table. The `editor` table, views and admin reducers below are kept (no schema change) so enforcement can be switched back on in those two functions. The rest of this section describes how it works when enforced.
 
-Each browser and each machine running `parts` has its own anonymous SpacetimeDB identity. Its token is kept in `localStorage` or in the CLI config file. If you clear that token you get a new identity, and the new identity is read-only.
+When enforced, only identities in the `editor` table can **change** the catalog: every reducer checks the caller first. Admins can also see the editor list and add and remove editors. The `editor` table is private: other clients only learn their own role. The last admin can't be removed or demoted.
+
+Each browser and each machine running `parts` has its own anonymous SpacetimeDB identity. Its token is kept in `localStorage` or in the CLI config file. If you clear that token you get a new identity, which (when enforced) is read-only.
 
 - **First admin.** Publishing a *new* database makes the publisher (your `spacetime` CLI identity) its admin. A database that existed before access control starts with no editors, so claim it once, straight after publishing: `parts access claim -n "My laptop"`, the **Claim admin** button under Settings › Access, or `spacetime call <db> claim_admin '"name"'`. Claiming only works while there are no editors, so whoever claims first wins.
 - **Adding a device.** On the new device, run `parts access` or open Settings › Access, and copy its identity. Then, on an admin device, run `parts access add <identity> -n "Workshop PC" [--admin]`, or use the form under Settings › Access.

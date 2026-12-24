@@ -1,5 +1,5 @@
-//! Who can change the catalog. Anyone can read; only editors can write, and only admins can add
-//! or remove editors.
+//! Who can change the catalog. Write access is currently open to everyone; the editor list (and
+//! admin commands to manage it) is kept but not enforced.
 
 use clap::Subcommand;
 use serde_json::{json, Value};
@@ -12,14 +12,11 @@ use crate::module_bindings::*;
 use crate::output::{print, print_json, table};
 
 pub const ACCESS_HELP: &str = "\
-Anyone who can connect can read the catalog, but only editors can change it. Each machine (and
-each browser) has its own identity, stored with its token in the config file. To give a new
-machine write access:
-  on the new machine:   parts access              prints its identity
-  on an admin machine:  parts access add <identity> --name \"Workshop PC\"
+Anyone who can connect can currently read and change the catalog. Each machine (and each browser)
+has its own identity, stored with its token in the config file; `parts access` prints it.
 
-Only admins can see the list of editors. A catalog with no editors yet (one created before access control existed) can be claimed once
-with `parts access claim`; whoever claims it first becomes the admin.";
+An editor list still exists (admins manage it with `parts access add/remove`), but the server
+doesn't enforce it right now.";
 
 #[derive(Subcommand)]
 pub enum AccessCmd {

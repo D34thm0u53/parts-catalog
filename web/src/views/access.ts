@@ -43,9 +43,7 @@ export function accessSection(): TemplateResult | typeof nothing {
       <button type="button" class="tiny" @click=${() => navigator.clipboard?.writeText(me.toHexString())}>Copy</button>
     </p>
     <p class="muted small">
-      Anyone can read the catalog. Only editors can change it, and only admins can see the editor list and add or remove editors.
-      To give another device (or the <code>parts</code> CLI) write access, send its identity to an admin.
-      The identity belongs to the token above: clearing it or this browser's storage gives you a new, read-only identity.
+      Anyone can read and change the catalog. The editor list below is kept for later but isn't enforced.
     </p>
     ${unclaimed
       ? html`<form class="card row" @submit=${(e: Event) => (e.preventDefault(), conn.reducers.claimAdmin({ name: d.claimName.trim() }).then(() => flash(true, 'You are now the admin'), (err) => flash(false, errorText(err))))}>
