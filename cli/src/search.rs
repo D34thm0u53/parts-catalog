@@ -31,9 +31,9 @@ impl Term {
     }
 }
 
-/// Parts where every term appears somewhere in the name, part number, value, package,
-/// description, notes, manufacturer or type path (a value term also matches an equal value written
-/// differently). Parts whose name or part number contain more of the terms come first.
+/// Parts where any term appears somewhere in the name, part number, value, package, description,
+/// notes, manufacturer or type path (a value term also matches an equal value written differently).
+/// Parts whose name or part number contain more of the terms come first.
 pub fn search_parts<'a>(c: &Catalog, query: &str, pool: impl IntoIterator<Item = &'a Part>) -> Vec<&'a Part> {
     let t: Vec<Term> = terms(query).into_iter().map(Term::new).collect();
     let mut scored: Vec<(&Part, usize)> = pool
@@ -43,9 +43,11 @@ pub fn search_parts<'a>(c: &Catalog, query: &str, pool: impl IntoIterator<Item =
                 return Some((p, 0));
             }
             let hay = haystack(c, p);
-            if !t.iter().all(|term| term.matches(&hay, p)) {
+            // OR search: any one matching term is enough to be a hit.
+            if !t.iter().any(|term| term.matches(&hay, p)) {
                 return None;
             }
+            // Ranking is unchanged: parts whose name or part number hold more of the terms come first.
             let id = format!("{}\n{}", p.name, p.mpn).to_lowercase();
             Some((p, t.iter().filter(|term| id.contains(term.text.as_str())).count()))
         })
@@ -83,20 +85,26 @@ mod tests {
     }
 
     #[test]
-    fn every_term_must_match_and_name_hits_rank_first() {
+    fn any_term_matches_and_name_hits_rank_first() {
         let c = fixture::catalog();
         assert_eq!(names(&c, "esp32"), ["ESP32-C3 SuperMini", "ESP32-S3-DevKitC-1"]);
-        assert_eq!(names(&c, "esp32 s3"), ["ESP32-S3-DevKitC-1"]);
-        assert_eq!(names(&c, "passive 10k"), ["10k resistor"]);
-        assert_eq!(names(&c, "regulator"), ["7805"]);
+        // OR: "esp32" still matches the C3 board, so both come back, the board holding more of
+        // the terms in its name first.
+        assert_eq!(names(&c, "esp32 s3"), ["ESP32-S3-DevKitC-1", "ESP32-C3 SuperMini"]);
+        // A term matching only outside the name still finds its part.
+        assert!(names(&c, "passive 10k").contains(&"10k resistor".to_string()));
+        assert!(names(&c, "regulator").contains(&"7805".to_string()));
     }
 
     #[test]
     fn value_terms_match_equal_values() {
         let c = fixture::catalog();
         assert_eq!(names(&c, "4.7kΩ"), ["Resistor 4k7 THT"]);
-        assert_eq!(names(&c, "4700 tht"), ["Resistor 4k7 THT"]);
+        assert!(names(&c, "4700 tht").contains(&"Resistor 4k7 THT".to_string()));
         assert_eq!(names(&c, "0.1uF"), ["Cap 100n 0805", "Ceramic cap"]);
-        assert_eq!(names(&c, "0.1uF 0805"), ["Cap 100n 0805"]);
+        // Both caps match the value, but only one has "0805" in its name, so it ranks first.
+        let hits = names(&c, "0.1uF 0805");
+        assert!(hits.contains(&"Cap 100n 0805".to_string()));
+        assert_eq!(hits.first().map(String::as_str), Some("Cap 100n 0805"));
     }
 }

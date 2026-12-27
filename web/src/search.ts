@@ -28,9 +28,9 @@ const terms = (query: string): Term[] =>
     .map((text) => ({ text, value: parseValue(text) }));
 
 /**
- * Parts where every word of `query` appears in the name, part number, value, package,
- * description, notes, manufacturer or type (a value word also matches an equal value written
- * differently: "4k7" finds 4.7kΩ). Parts with more words in their name/part number come first.
+ * Parts where any word of `query` appears in the name, part number, value, package, description,
+ * notes, manufacturer or type (a value word also matches an equal value written differently:
+ * "4k7" finds 4.7kΩ). Parts with more words in their name/part number come first.
  */
 export function searchParts(c: Catalog, query: string, pool: Part[] = c.parts): Part[] {
   const t = terms(query);
@@ -38,7 +38,7 @@ export function searchParts(c: Catalog, query: string, pool: Part[] = c.parts): 
   const scored: [Part, number][] = [];
   for (const p of pool) {
     const hay = haystack(c, p);
-    if (!t.every((term) => hay.includes(term.text) || (term.value && partHasValue(p.value, term.value)))) continue;
+    if (!t.some((term) => hay.includes(term.text) || (term.value && partHasValue(p.value, term.value)))) continue;
     const id = `${p.name}\n${p.mpn}`.toLowerCase();
     scored.push([p, t.filter((term) => id.includes(term.text)).length]);
   }

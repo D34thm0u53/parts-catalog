@@ -18,7 +18,7 @@ Run `parts --help` or `parts <command> --help` for full details. Add `--json` to
 - **References**: id (`12`, or `"#12"` quoted because `#` starts a shell comment) or name. Parts also match by part number, a unique substring, or a unique search hit. Paths look like `"Shelf A/Drawer 3"`. If a reference is ambiguous, the command fails and lists the candidates with ids; re-run using the id. Never guess.
 
 ## Planning workflow
-1. **Explore what's on hand.** `parts search <terms>` matches all terms across name, MPN, description, notes, manufacturer and type. Also: `parts type list`, `parts part list --type ESP32 --in-stock`, `parts part show <part>`.
+1. **Explore what's on hand.** `parts search <terms>` matches any term across name, MPN, description, notes, manufacturer and type, best matches first. Also: `parts type list`, `parts part list --type ESP32 --in-stock`, `parts part show <part>`.
 2. **Check a BOM.** Write requirements one per line as `<qty> <part>`, with optional ` -- note`. For passives, give the value and package, e.g. `4 10k 0805`. Then run `parts check --file bom.txt` (or pass lines as arguments, or `-f -` for stdin). A BOM CSV exported from KiCad, EasyEDA or JLCPCB also works as the file. Rows are matched by part number, then value + package, then value; DNP rows are skipped; designators become notes.
    - Each line is reported as `ok`, `short` (with shortfall), `ambiguous` (with candidates) or `missing` (with similar parts).
    - Check `matched_by`/`[partial match]`: a loose match may not be the part you meant. Pin it with `#id` in the BOM.

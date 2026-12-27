@@ -78,7 +78,7 @@ parts --help
 ```
 
 ```sh
-parts search esp32 s3                              # every term must match somewhere (name, MPN, value, package, type, ...)
+parts search esp32 s3                              # any term may match somewhere (name, MPN, value, package, type, ...), parts with the most term hits first
 parts search 4k7 0805                              # values match however written (4k7 = 4.7kΩ = 4700)
 parts import stash.csv --dry-run                   # bulk-add parts from a spreadsheet (see `parts import --help`)
 parts export -o backup.json                        # full backup; --format csv for a spreadsheet you can re-import
