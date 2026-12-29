@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.d34thm0u53.partscatalog"
-        minSdk = 29
+        minSdk = 31
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
