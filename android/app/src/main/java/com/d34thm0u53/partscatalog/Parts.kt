@@ -1,9 +1,6 @@
 package com.d34thm0u53.partscatalog
 
-import android.net.Uri
 import android.text.format.DateUtils
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,12 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
 
 /** Location filter value for "parts with no location". */
 private const val NO_LOCATION = -1L
@@ -63,16 +58,6 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
         }
     }
 
-    val context = LocalContext.current
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
-        if (uri != null) {
-            val ok = runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(catalog.csv().toByteArray()) }
-            }.isSuccess
-            model.message = if (ok) "Exported ${catalog.parts.size} parts" else "Export failed"
-        }
-    }
-
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             SearchBox(query, "Search name, value, package…") { query = it }
@@ -96,10 +81,7 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
                 SelectField("Manufacturer", lookupOptions(catalog.manufacturers, "All manufacturers"), maker) { maker = it }
                 TextButton(onClick = { type = 0; location = 0; maker = 0 }) { Text("Clear filters") }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { adding = true }, Modifier.weight(1f)) { Text("+ New part") }
-                TextButton(onClick = { export.launch("parts-${LocalDate.now()}.csv") }, Modifier.weight(1f)) { Text("Export CSV") }
-            }
+            TextButton(onClick = { adding = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("+ New part") }
             Text(
                 "${parts.size} parts · ${parts.sumOf { it.owned }} units",
                 Modifier.padding(horizontal = 16.dp),

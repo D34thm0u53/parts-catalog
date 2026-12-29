@@ -1,5 +1,10 @@
 package com.d34thm0u53.partscatalog
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,9 +43,21 @@ val PAGES = linkedMapOf(
 )
 
 @Composable
-fun MoreScreen(nav: Nav) {
+fun MoreScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
+    val context = LocalContext.current
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(catalog.csv().toByteArray()) }
+            }.isSuccess
+            model.message = if (ok) "Exported ${catalog.parts.size} parts" else "Export failed"
+        }
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(PAGES.entries.toList(), key = { it.key }) { (key, label) -> ItemRow(label, "") { nav.open(key) } }
+        item {
+            ItemRow("Export CSV", "Save every part to a file") { export.launch("parts-${LocalDate.now()}.csv") }
+        }
     }
 }
 

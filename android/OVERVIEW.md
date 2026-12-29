@@ -24,11 +24,11 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 | `…/MainActivity.kt` | Entry point. Picks light or dark colours. | Rarely |
 | `…/Ui.kt` | The frame: title bar, bottom tabs, back stack, which screen shows. | Adding a screen |
 | `…/Components.kt` | Shared controls: rows, fields, pickers, dialogs. | Changing how forms look |
-| `…/Parts.kt` | Part list, part page, part form, CSV export. | Parts features |
+| `…/Parts.kt` | Part list, part page, part form. | Parts features |
 | `…/Projects.kt` | Project list, pick list, building, assignments. | Project features |
 | `…/BomUi.kt` | The BOM check and import panel. | BOM screen |
 | `…/Orders.kt` | Orders, order lines, receiving, shopping list. | Order features |
-| `…/More.kt` | Types, locations, other lookups, settings, access. | Those pages |
+| `…/More.kt` | Types, locations, other lookups, settings, access, CSV export. | Those pages |
 | `…/CatalogViewModel.kt` | App state: settings, loading, saving, errors. | Adding app-wide state |
 | `…/Api.kt` | HTTP calls: queries, reducer calls, new identity. | How the server is reached |
 | `…/Repository.kt` | Downloads the tables and saves the offline copy. | How data is cached |

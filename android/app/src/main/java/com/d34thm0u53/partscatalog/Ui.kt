@@ -149,7 +149,7 @@ private fun Screen(model: CatalogViewModel, catalog: Catalog, nav: Nav, kind: St
         "orders" -> OrdersScreen(model, catalog, nav)
         "order" -> OrderScreen(model, catalog, nav, id)
         "buy" -> BuyScreen(model, catalog, nav)
-        "more" -> MoreScreen(nav)
+        "more" -> MoreScreen(model, catalog, nav)
         "types" -> TreeScreen(model, catalog.types, "type", "part_type") { t -> catalog.parts.count { it.typeId == t } }
         "locations" -> TreeScreen(model, catalog.locations, "location", "location") { l -> catalog.parts.count { it.locationId == l } }
         "manufacturers" -> LookupScreen(model, catalog.manufacturers, "manufacturer", "manufacturer", false) { m ->
