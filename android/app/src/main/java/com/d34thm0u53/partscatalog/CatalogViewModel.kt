@@ -39,6 +39,8 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Why the last change failed. */
     var writeError by mutableStateOf<String?>(null)
+    /** Open form dialogs show [writeError] themselves. */
+    var openForms by mutableStateOf(0)
     /** One-off confirmation for the snackbar. */
     var message by mutableStateOf<String?>(null)
     var access by mutableStateOf<Access?>(null)
@@ -146,6 +148,7 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 error = describe(e)
+                if (ok) message = "Saved, but couldn't reload. Refresh before changing anything else."
             }
             busy = false
             if (ok) snapshot?.let { done(it.catalog) }

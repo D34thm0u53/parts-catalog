@@ -22,13 +22,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,7 +89,10 @@ fun App(model: CatalogViewModel) {
             if (TABS.any { it.first == kind }) {
                 PrimaryTabRow(selectedTabIndex = TABS.indexOfFirst { it.first == kind }) {
                     TABS.forEach { (key, label) ->
-                        Tab(selected = key == kind, onClick = { nav.tab(key) }, text = { Text(label, maxLines = 1) })
+                        // The content slot has no side padding, so five labels fit across a phone.
+                        Tab(selected = key == kind, onClick = { nav.tab(key) }) {
+                            Text(label, Modifier.padding(vertical = 14.dp), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -114,14 +114,12 @@ fun App(model: CatalogViewModel) {
         }
     }
 
-    // Changes made outside a form (buttons) report failures here.
-    var formless by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(model.writeError, model.busy) { if (!model.busy) formless = model.writeError }
-    formless?.let {
+    // Changes made with a button rather than a form report failures here.
+    if (model.openForms == 0) model.writeError?.let {
         AlertDialog(
-            onDismissRequest = { formless = null; model.writeError = null },
+            onDismissRequest = { model.writeError = null },
             text = { Text(it) },
-            confirmButton = { TextButton(onClick = { formless = null; model.writeError = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { model.writeError = null }) { Text("OK") } },
         )
     }
 }

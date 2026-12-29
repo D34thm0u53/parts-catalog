@@ -32,7 +32,10 @@ private fun post(url: String, body: String?, token: String?): String {
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toByteArray()) }
+            val bytes = body.toByteArray()
+            // Streaming mode stops the stack silently re-sending a change if a connection drops.
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
         }
         val code = conn.responseCode
         if (code == 200) return conn.inputStream.bufferedReader().use { it.readText() }
