@@ -101,7 +101,7 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
     }
 
     if (adding) {
-        PartForm(model, catalog, null, typeId = type, locationId = location.coerceAtLeast(0), manufacturerId = maker, onDismiss = { adding = false }) {
+        PartForm(model, catalog, null, initialName = query.trim(), typeId = type, locationId = location.coerceAtLeast(0), manufacturerId = maker, onDismiss = { adding = false }) {
             adding = false
             if (it != null) nav.open("part/$it")
         }
@@ -121,11 +121,12 @@ fun PartForm(
     locationId: Long = 0,
     manufacturerId: Long = 0,
     initialQuantity: String = "1",
+    initialName: String = "",
     onDismiss: () -> Unit,
     onSaved: (Long?) -> Unit,
 ) {
     val original = remember { part?.let { catalog.row("part", it.id) } }
-    var name by remember { mutableStateOf(part?.name.orEmpty()) }
+    var name by remember { mutableStateOf(part?.name ?: initialName) }
     var type by remember { mutableStateOf(part?.typeId ?: typeId) }
     var maker by remember { mutableStateOf(part?.manufacturerId ?: manufacturerId) }
     var location by remember { mutableStateOf(part?.locationId ?: locationId) }
