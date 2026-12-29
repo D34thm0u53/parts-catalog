@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -15,6 +16,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,21 +83,14 @@ fun App(model: CatalogViewModel) {
                 actions = { TextButton(onClick = model::refresh, enabled = !model.loading) { Text("Refresh") } },
             )
         },
+        bottomBar = {
+            if (TABS.any { it.first == kind }) TabBar(kind, nav)
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Status(model)
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (TABS.any { it.first == kind }) {
-                PrimaryTabRow(selectedTabIndex = TABS.indexOfFirst { it.first == kind }) {
-                    TABS.forEach { (key, label) ->
-                        // The content slot has no side padding, so five labels fit across a phone.
-                        Tab(selected = key == kind, onClick = { nav.tab(key) }) {
-                            Text(label, Modifier.padding(vertical = 14.dp), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
             PullToRefreshBox(isRefreshing = model.loading, onRefresh = model::refresh, Modifier.fillMaxSize()) {
                 screens.SaveableStateProvider(nav.screen) {
                     when {
@@ -121,6 +116,26 @@ fun App(model: CatalogViewModel) {
             text = { Text(it) },
             confirmButton = { TextButton(onClick = { model.writeError = null }) { Text("OK") } },
         )
+    }
+}
+
+@Composable
+private fun TabBar(selected: String, nav: Nav) {
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    // The surface runs to the screen edge; the tabs stay above the system navigation bar.
+    Surface(color = color) {
+        PrimaryTabRow(
+            selectedTabIndex = TABS.indexOfFirst { it.first == selected },
+            modifier = Modifier.navigationBarsPadding(),
+            containerColor = color,
+        ) {
+            TABS.forEach { (key, label) ->
+                // The content slot has no side padding, so five labels fit across a phone.
+                Tab(selected = key == selected, onClick = { nav.tab(key) }) {
+                    Text(label, Modifier.padding(vertical = 18.dp), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
     }
 }
 
