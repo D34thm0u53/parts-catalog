@@ -1,6 +1,6 @@
 # Android app overview
 
-A read-only phone app for the parts catalog: search parts, see stock and location, and view project pick lists.
+A phone app for the parts catalog, with the same features as the web UI.
 
 ## Where it sits in the repo
 
@@ -9,7 +9,7 @@ parts-catalog/
 ├── server/    SpacetimeDB module (Rust): holds the data
 ├── web/       Web UI (TypeScript): reads and writes
 ├── cli/       `parts` command (Rust): reads and writes
-├── android/   This app (Kotlin): reads only
+├── android/   This app (Kotlin): reads and writes
 └── skill/     Claude Code skill for `parts`
 ```
 
@@ -21,13 +21,21 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 
 | File | What it does | Change it when |
 |---|---|---|
-| `…/MainActivity.kt` | Entry point. Picks light or dark colours and shows the app. | Rarely |
-| `…/Ui.kt` | Every screen: part list, part detail, project list, pick list. | Changing anything you see |
-| `…/CatalogViewModel.kt` | Holds what's on screen (data, loading, error) and starts refreshes. | Adding app-wide state |
-| `…/Repository.kt` | Downloads the tables and saves the offline copy. | Changing how data is fetched |
-| `…/Catalog.kt` | Turns rows into parts and projects. Stock rules, search, sorting. | The data model or rules change |
-| `…/Value.kt` | Understands values such as `4k7` and `100nF`. | Value matching changes |
-| `app/src/test/…/CatalogTest.kt` | Tests for stock, search and values. Runs without a phone. | Alongside `Catalog.kt` or `Value.kt` |
+| `…/MainActivity.kt` | Entry point. Picks light or dark colours. | Rarely |
+| `…/Ui.kt` | The frame: top bar, tabs, back stack, which screen shows. | Adding a screen |
+| `…/Components.kt` | Shared controls: rows, fields, pickers, dialogs. | Changing how forms look |
+| `…/Parts.kt` | Part list, part page, part form, CSV export. | Parts features |
+| `…/Projects.kt` | Project list, pick list, building, assignments. | Project features |
+| `…/BomUi.kt` | The BOM check and import panel. | BOM screen |
+| `…/Orders.kt` | Orders, order lines, receiving, shopping list. | Order features |
+| `…/More.kt` | Types, locations, other lookups, settings, access. | Those pages |
+| `…/CatalogViewModel.kt` | App state: settings, loading, saving, errors. | Adding app-wide state |
+| `…/Api.kt` | HTTP calls: queries, reducer calls, new identity. | How the server is reached |
+| `…/Repository.kt` | Downloads the tables and saves the offline copy. | How data is cached |
+| `…/Catalog.kt` | Rows into objects. Stock rules, search, sorting. | The data model or rules change |
+| `…/Bom.kt` | Reads a BOM and matches it to parts. | BOM rules |
+| `…/Value.kt` | Understands values such as `4k7` and `100nF`. | Value matching |
+| `app/src/test/…` | Tests. `LiveServerTest` needs a local server; the rest don't. | Alongside the code above |
 
 ### Setup and build
 
@@ -47,18 +55,20 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 ## How data flows
 
 ```
-SpacetimeDB ──HTTP SELECT──▶ Repository ──▶ Catalog ──▶ CatalogViewModel ──▶ Ui
-                                 │  ▲
-                                 ▼  │
-                            catalog.json (offline copy on the phone)
+          ┌──HTTP SELECT──▶ Repository ──▶ Catalog ──▶ CatalogViewModel ──▶ screens
+SpacetimeDB                    │  ▲                          │
+          ▲                    ▼  │                          │
+          │              offline copy on the phone           │
+          └────────────── reducer calls (changes) ◀──────────┘
 ```
 
 1. On launch, the app shows the saved copy (if any), then downloads a fresh one.
 2. `Repository` queries each table listed in `TABLES` (`Catalog.kt`).
 3. `Catalog` joins the rows and works out available, reserved, on order and low.
-4. The screens redraw when the data changes.
+4. A change calls a reducer on the server (`model.write { it.call(...) }`), then reloads.
+5. The server checks every change. If it refuses, its message is shown.
 
-There is no live subscription: it updates on launch, on pull-down and on **Refresh**.
+There is no live subscription: it reloads on launch, after a change, on pull-down and on **Refresh**.
 
 ## Reading Kotlin and Compose
 
@@ -69,9 +79,10 @@ There is no live subscription: it updates on launch, on pull-down and on **Refre
 
 ## Common changes
 
-- **Show another field on a part:** add a `Field(...)` line in `PartDetail` (`Ui.kt`). If the column isn't read yet, add it to `Part` in `Catalog.kt` first.
-- **Show another table:** add its name to `TABLES`, read it in `Catalog`, then draw it in `Ui.kt`.
-- **Change stock or search rules:** change `web/src/` too, so the app and web UI agree.
+- **Show another field on a part:** add a `Field(...)` line in `PartScreen` (`Parts.kt`). If the column isn't read yet, add it to `Part` in `Catalog.kt` first.
+- **Add a field to a form:** add the state and a `TextInput` in the form, and pass it to the reducer in the order the server declares its arguments.
+- **A server reducer changes:** update the matching `call(...)` and `LiveServerTest`.
+- **Change stock, search or BOM rules:** change `web/src/` too, so the app and web UI agree.
 
 ## Running it
 

@@ -5,7 +5,7 @@ A catalog of hobby electronics parts: what you own, where it is stored, and whic
 - **`server/`**: SpacetimeDB module in Rust. It holds all data and validation.
 - **`web/`**: web UI in Vite + TypeScript, rendered with lit-html. It builds to static files you can host anywhere.
 - **`cli/`**: `parts`, a command-line client in Rust for agents and scripts. It builds to a single native binary.
-- **`android/`**: read-only Android app (Kotlin, Jetpack Compose) for looking up parts and project pick lists.
+- **`android/`**: Android app (Kotlin, Jetpack Compose) with the same features as the web UI.
 - **`skill/`**: the Claude Code skill for `parts`, published to [claude-skills](https://github.com/D34thm0u53/claude-skills).
 
 ## Data model
@@ -107,7 +107,9 @@ parts order receive 270012345                      # it arrived: adds the units 
 
 ## Android app
 
-Read-only: search parts, see where they are and how many are available, and view a project's pick list by location. It queries the HTTP SQL API (no token or SDK), and keeps the last download for offline use.
+Does what the web UI does: parts, projects (with BOM check and import), orders, the shopping list, the lookup tables, settings and CSV export. It uses the HTTP API (no SDK) and keeps the last download for offline viewing; changes need a connection. Unlike the web UI it isn't live: it reloads on launch, after each change and on pull-down. Edit forms refuse to overwrite a row that changed elsewhere since they were opened.
+
+The server, database and token are under **More › Settings**. Plain `http://` is only allowed to `localhost` and the emulator's host.
 
 Needs the Android SDK (path in `android/local.properties` as `sdk.dir=...`, which Android Studio writes) and a JDK with `javac`; Studio's bundled one works.
 
@@ -121,7 +123,14 @@ With the Flathub build of Studio, set `JAVA_HOME` to `~/.local/share/flatpak/app
 
 Also add `--no-daemon -Pkotlin.compiler.execution.strategy=in-process` to command-line builds there. Studio's sandbox has its own `/tmp`, so if it reuses a daemon started outside, sync fails with `initialization script '/tmp/ijMapper1.gradle' does not exist`. To recover, run `./gradlew --stop` and sync again.
 
-The stock and search rules are ported from `web/src/` (`state.ts`, `search.ts`, `value.ts`), so change both together.
+The stock, search and BOM rules are ported from `web/src/` (`state.ts`, `search.ts`, `value.ts`), so change both together.
+
+To test every write against a throwaway local database (never a real one):
+
+```sh
+cd server && spacetime publish -s local --anonymous parts-android-test
+cd ../android && STDB_TEST_HOST=http://127.0.0.1:3000 ./gradlew testDebugUnitTest
+```
 
 ## Hosting
 
