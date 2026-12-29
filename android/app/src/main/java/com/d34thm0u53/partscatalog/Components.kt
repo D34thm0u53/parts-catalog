@@ -102,14 +102,19 @@ fun Actions(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun SearchBox(query: String, placeholder: String, onQuery: (String) -> Unit) {
+fun SearchBox(query: String, placeholder: String, action: (@Composable () -> Unit)? = null, onQuery: (String) -> Unit) {
     OutlinedTextField(
         query,
         onQuery,
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         placeholder = { Text(placeholder) },
         singleLine = true,
-        trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { onQuery("") }) { Text("Clear") } },
+        trailingIcon = {
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (query.isNotEmpty()) TextButton(onClick = { onQuery("") }) { Text("Clear") }
+                action?.invoke()
+            }
+        },
     )
 }
 

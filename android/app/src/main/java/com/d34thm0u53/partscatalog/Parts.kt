@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,7 +61,7 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            SearchBox(query, "Search name, value, package…") { query = it }
+            SearchBox(query, "Search parts…", action = { Button(onClick = { adding = true }) { Text("+ New") } }) { query = it }
             // Equal widths, so the row spans the screen like the search box above it.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StockFilter.entries.forEach {
@@ -81,7 +82,6 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
                 SelectField("Manufacturer", lookupOptions(catalog.manufacturers, "All manufacturers"), maker) { maker = it }
                 TextButton(onClick = { type = 0; location = 0; maker = 0 }) { Text("Clear filters") }
             }
-            TextButton(onClick = { adding = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("+ New part") }
             Text(
                 "${parts.size} parts · ${parts.sumOf { it.owned }} units",
                 Modifier.padding(horizontal = 16.dp),
