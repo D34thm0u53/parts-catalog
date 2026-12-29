@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class CatalogViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = Repository(app.filesDir)
+    private val repository = Repository(app.filesDir, Api(BuildConfig.STDB_HOST, BuildConfig.STDB_DB, null))
 
     var snapshot by mutableStateOf<Snapshot?>(null)
         private set
