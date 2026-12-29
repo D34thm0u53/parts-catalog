@@ -22,7 +22,7 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 | File | What it does | Change it when |
 |---|---|---|
 | `…/MainActivity.kt` | Entry point. Picks light or dark colours. | Rarely |
-| `…/Ui.kt` | The frame: top bar, tabs, back stack, which screen shows. | Adding a screen |
+| `…/Ui.kt` | The frame: title bar, bottom tabs, back stack, which screen shows. | Adding a screen |
 | `…/Components.kt` | Shared controls: rows, fields, pickers, dialogs. | Changing how forms look |
 | `…/Parts.kt` | Part list, part page, part form, CSV export. | Parts features |
 | `…/Projects.kt` | Project list, pick list, building, assignments. | Project features |
@@ -68,7 +68,7 @@ SpacetimeDB                    │  ▲                          │
 4. A change calls a reducer on the server (`model.write { it.call(...) }`), then reloads.
 5. The server checks every change. If it refuses, its message is shown.
 
-There is no live subscription: it reloads on launch, after a change, on pull-down and on **Refresh**.
+There is no live subscription: it reloads on launch, after a change, and on pull-down.
 
 ## Reading Kotlin and Compose
 

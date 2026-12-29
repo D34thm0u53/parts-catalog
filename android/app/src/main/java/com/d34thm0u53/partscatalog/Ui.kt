@@ -72,15 +72,15 @@ fun App(model: CatalogViewModel) {
         "part" -> catalog?.partById?.get(id)?.name ?: "Part"
         "project" -> catalog?.projectById?.get(id)?.name ?: "Project"
         "order" -> catalog?.orderById?.get(id)?.let(catalog::orderLabel) ?: "Order"
-        else -> TABS.firstOrNull { it.first == kind }?.second ?: PAGES[kind] ?: "Parts"
+        else -> PAGES[kind].orEmpty()
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            // Tabs are labelled by the bottom bar; other screens need a title and a way back.
+            if (TABS.none { it.first == kind }) TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { if (nav.canGoBack) TextButton(onClick = nav::back) { Text("Back") } },
-                actions = { TextButton(onClick = model::refresh, enabled = !model.loading) { Text("Refresh") } },
             )
         },
         bottomBar = {
