@@ -119,6 +119,8 @@ cd android
 
 With the Flathub build of Studio, set `JAVA_HOME` to `~/.local/share/flatpak/app/com.google.AndroidStudio/x86_64/stable/active/files/extra/jbr`.
 
+Also add `--no-daemon -Pkotlin.compiler.execution.strategy=in-process` to command-line builds there. Studio's sandbox has its own `/tmp`, so if it reuses a daemon started outside, sync fails with `initialization script '/tmp/ijMapper1.gradle' does not exist`. To recover, run `./gradlew --stop` and sync again.
+
 The stock and search rules are ported from `web/src/` (`state.ts`, `search.ts`, `value.ts`), so change both together.
 
 ## Hosting
