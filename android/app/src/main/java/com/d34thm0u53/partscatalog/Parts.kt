@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
@@ -32,6 +34,9 @@ import java.time.LocalDate
 private const val NO_LOCATION = -1L
 
 private enum class StockFilter(val label: String) { All("All"), InStock("In stock"), Low("Low") }
+
+@Composable
+private fun ChipLabel(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1)
 
 @Composable
 fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
@@ -71,12 +76,18 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             SearchBox(query, "Search name, value, package…") { query = it }
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Equal widths, so the row spans the screen like the search box above it.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StockFilter.entries.forEach {
-                    FilterChip(selected = stock == it, onClick = { stock = it }, label = { Text(it.label) })
+                    FilterChip(selected = stock == it, onClick = { stock = it }, label = { ChipLabel(it.label) }, modifier = Modifier.weight(1f))
                 }
                 val active = listOf(type, location, maker).count { it != 0L }
-                FilterChip(selected = active > 0, onClick = { filtering = !filtering }, label = { Text(if (active > 0) "Filters ($active)" else "Filters") })
+                FilterChip(
+                    selected = active > 0,
+                    onClick = { filtering = !filtering },
+                    label = { ChipLabel(if (active > 0) "Filters ($active)" else "Filters") },
+                    modifier = Modifier.weight(1f),
+                )
             }
             if (filtering) Column(Modifier.padding(horizontal = 16.dp)) {
                 SelectField("Type", treeOptions(catalog.types, "All types"), type) { type = it }
@@ -85,9 +96,9 @@ fun PartsScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
                 SelectField("Manufacturer", lookupOptions(catalog.manufacturers, "All manufacturers"), maker) { maker = it }
                 TextButton(onClick = { type = 0; location = 0; maker = 0 }) { Text("Clear filters") }
             }
-            Actions {
-                TextButton(onClick = { adding = true }) { Text("+ New part") }
-                TextButton(onClick = { export.launch("parts-${LocalDate.now()}.csv") }) { Text("Export CSV") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { adding = true }, Modifier.weight(1f)) { Text("+ New part") }
+                TextButton(onClick = { export.launch("parts-${LocalDate.now()}.csv") }, Modifier.weight(1f)) { Text("Export CSV") }
             }
             Text(
                 "${parts.size} parts · ${parts.sumOf { it.owned }} units",
