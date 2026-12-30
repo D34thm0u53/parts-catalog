@@ -1,9 +1,20 @@
 package com.d34thm0u53.partscatalog
 
 import java.io.File
+import com.clockworklabs.spacetimedb_kotlin_sdk.shared_client.TokenStore
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.websocket.WebSockets
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -12,15 +23,23 @@ import org.junit.Test
  * Skipped unless STDB_TEST_HOST is set. It WRITES, so it only accepts a local address.
  */
 class LiveServerTest {
-    @Test fun everyReducer() {
+    @Test fun everyReducer(): Unit = runBlocking {
         val host = System.getenv("STDB_TEST_HOST").orEmpty()
         assumeTrue("STDB_TEST_HOST not set", host.isNotEmpty())
         require(host.startsWith("http://127.0.0.1:") || host.startsWith("http://localhost:")) { "Local servers only" }
         val database = System.getenv("STDB_TEST_DB") ?: "parts-android-test"
-        val login = Api.newLogin(host)
-        val api = Api(host, database, login.token)
-        val repo = Repository(File(System.getProperty("java.io.tmpdir"), "parts-live-test"), api)
-        fun load() = runBlocking { repo.fetch() }.catalog
+        val http = HttpClient(OkHttp) { install(WebSockets) }
+        var token: String? = null
+        val tokens = object : TokenStore {
+            override suspend fun load() = token
+            override suspend fun save(token2: String) { token = token2 }
+        }
+        val dir = File(System.getProperty("java.io.tmpdir"), "parts-live-test-${System.nanoTime()}")
+        val live = LiveCatalog(dir, host, database, http, tokens)
+        val session = launch(Dispatchers.Default) { live.run(flowOf(true)) }
+        assertTrue("never subscribed: ${live.link.value}", live.awaitReady())
+        val api = live.writer()
+        fun load() = api.current()
         val tag = System.currentTimeMillis().toString()
 
         api.call("create_part_type", "T$tag", 0, "d", 1)
@@ -78,7 +97,7 @@ class LiveServerTest {
         assertEquals(3.5, c.orderTotal(c.orderById.getValue(order.id))!!, 1e-9)
 
         // Server rules come back as readable errors.
-        val error = assertThrows(ServerException::class.java) { api.call("create_supplier", "S2$tag", "") }
+        val error = assertThrows(ServerException::class.java) { runBlocking { api.call("create_supplier", "S2$tag", "") } }
         assertEquals("A supplier named \"S2$tag\" already exists", error.message)
 
         api.call("delete_purchase_order", order.id)
@@ -99,12 +118,30 @@ class LiveServerTest {
         api.call("delete_supplier", supplier.id)
         api.call("delete_project_status", status.id)
 
-        // Settings › Access reads its own role; identities are passed as ["0x…"].
-        assertEquals("editor", parseRows(api.sql("SELECT * FROM my_access")).single().str("role"))
-        parseRows(api.sql("SELECT * FROM editor_list"))
+        // Settings › Access reads its own role; identities are passed as hex.
+        assertEquals("editor", withTimeout(10_000) { live.access.first { it != null } }!!.role)
         val denied = assertThrows(ServerException::class.java) {
-            api.call("set_editor", org.json.JSONArray().put("0x${login.identity}"), "me", false)
+            runBlocking { api.call("set_editor", "0".repeat(63) + "1", "me", false) }
         }
-        assert("admin" in denied.message.orEmpty().lowercase()) { denied.message.orEmpty() }
+        assertTrue(denied.message.orEmpty(), "admin" in denied.message.orEmpty().lowercase())
+
+        // A change made by someone else arrives without asking: this is the point of subscribing.
+        val other = LiveCatalog(File(dir, "other"), host, database, http, object : TokenStore {
+            override suspend fun load(): String? = null
+            override suspend fun save(token: String) = Unit
+        })
+        val otherSession = launch(Dispatchers.Default) { other.run(flowOf(true)) }
+        assertTrue(other.awaitReady())
+        other.writer().call("create_supplier", "Remote$tag", "")
+        val seen = withTimeout(10_000) {
+            live.snapshot.first { snap -> snap?.catalog?.suppliers?.any { it.name == "Remote$tag" } == true }
+        }!!
+        api.call("delete_supplier", seen.catalog.suppliers.first { it.name == "Remote$tag" }.id)
+
+        otherSession.cancelAndJoin()
+        session.cancelAndJoin()
+        http.close()
+        dir.deleteRecursively()
+        Unit
     }
 }

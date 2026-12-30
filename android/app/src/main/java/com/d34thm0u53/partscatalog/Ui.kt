@@ -91,14 +91,14 @@ fun App(model: CatalogViewModel) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             Status(model)
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            PullToRefreshBox(isRefreshing = model.loading, onRefresh = model::refresh, Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = false, onRefresh = model::reconnect, Modifier.fillMaxSize()) {
                 screens.SaveableStateProvider(nav.screen) {
                     when {
                         // Settings must work without data, to fix a wrong server address.
                         kind == "settings" -> SettingsScreen(model)
                         catalog == null -> LazyColumn(Modifier.fillMaxSize()) {
                             item {
-                                Note(if (model.loading) "Loading catalog…" else "No data. Pull down to retry, or check Settings.")
+                                Note(if (model.link.connecting) "Connecting…" else "No data. Pull down to retry, or check Settings.")
                                 TextButton(onClick = { nav.open("settings") }) { Text("Settings") }
                             }
                         }
@@ -167,17 +167,19 @@ private fun Screen(model: CatalogViewModel, catalog: Catalog, nav: Nav, kind: St
 @Composable
 private fun Status(model: CatalogViewModel) {
     val age = model.snapshot?.let { DateUtils.getRelativeTimeSpanString(it.fetchedAt).toString() }
-    val error = model.error
+    val link = model.link
     val text = when {
-        error != null && age != null -> "Offline copy from $age. $error"
-        error != null -> error
-        age != null -> "Updated $age"
+        link.live -> "Live"
+        link.error != null && age != null -> "Offline copy from $age. ${link.error}"
+        link.error != null -> link.error
+        link.connecting && age != null -> "Connecting… showing the copy from $age"
+        age != null -> "Offline copy from $age"
         else -> return
     }
     Text(
         text,
         Modifier.padding(horizontal = 16.dp),
         style = MaterialTheme.typography.labelSmall,
-        color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (link.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

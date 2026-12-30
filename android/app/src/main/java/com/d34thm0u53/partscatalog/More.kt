@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.unit.dp
 import java.util.Base64
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** Pages reached from the More tab. */
@@ -197,21 +195,20 @@ fun SettingsScreen(model: CatalogViewModel) {
 @Composable
 private fun AccessSection(model: CatalogViewModel, identity: String?, copy: (String) -> Unit) {
     val access = model.access
-    LaunchedEffect(model.settings.host, model.settings.database) { if (model.settings.token.isNotEmpty()) model.loadAccess() }
     Heading("Access")
     if (identity != null) {
         Field("This device", identity)
         TextButton(onClick = { copy(identity) }) { Text("Copy identity") }
     }
     if (access == null) {
-        TextButton(onClick = model::loadAccess) { Text("Check access (creates an identity if needed)") }
+        Note("Shown once connected.")
         return
     }
     Field("Role", access.role)
     Note("Anyone can read and change the catalog. The editor list is kept for later but isn't enforced.")
 
     fun change(reducer: String, message: String, vararg args: Any) =
-        model.write(message, { model.loadAccess() }) { it.call(reducer, *args) }
+        model.write(message) { it.call(reducer, *args) }
 
     var name by remember { mutableStateOf("") }
     var other by remember { mutableStateOf("") }
@@ -226,7 +223,7 @@ private fun AccessSection(model: CatalogViewModel, identity: String?, copy: (Str
         if (access.role != "admin") return@Column
         access.editors.forEach { e ->
             ItemRow(e.name.ifEmpty { "(unnamed)" }, e.identity.take(16) + "…", if (e.admin) "admin" else "editor")
-            val arg = JSONArray().put("0x${e.identity}")
+            val arg = e.identity
             Actions {
                 TextButton(onClick = { change("set_editor", "Saved", arg, e.name, !e.admin) }) {
                     Text(if (e.admin) "Make editor" else "Make admin")
@@ -242,7 +239,7 @@ private fun AccessSection(model: CatalogViewModel, identity: String?, copy: (Str
         CheckRow("Admin (can manage editors)", admin) { admin = it }
         val hex = other.trim().removePrefix("0x")
         TextButton(
-            onClick = { change("set_editor", "Editor saved", JSONArray().put("0x$hex"), name.trim(), admin) },
+            onClick = { change("set_editor", "Editor saved", hex, name.trim(), admin) },
             enabled = hex.matches(Regex("[0-9a-fA-F]{64}")),
         ) { Text("Add editor") }
     }

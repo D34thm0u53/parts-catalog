@@ -4,11 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BomTest {
-    private fun part(id: Int, name: String, value: String = "", pkg: String = "", mpn: String = "") =
-        mapOf<String, Any>("id" to id, "name" to name, "value" to value, "package" to pkg, "mpn" to mpn)
-
     private val catalog = Catalog(
-        mapOf("part" to listOf(part(1, "Resistor A", "10k", "0805"), part(2, "Resistor B", "10k", "0603"), part(3, "2N2222", mpn = "2N2222A"))),
+        Tables(parts = listOf(partRow(1, "Resistor A", value = "10k", pkg = "0805"), partRow(2, "Resistor B", value = "10k", pkg = "0603"), partRow(3, "2N2222", mpn = "2N2222A"))),
     )
 
     @Test fun lines() {

@@ -13,6 +13,17 @@ import androidx.compose.material3.dynamicLightColorScheme
 class MainActivity : ComponentActivity() {
     private val model: CatalogViewModel by viewModels()
 
+    override fun onStart() {
+        super.onStart()
+        model.setForeground(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation or similar restarts the activity straight away; keep the connection.
+        if (!isChangingConfigurations) model.setForeground(false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

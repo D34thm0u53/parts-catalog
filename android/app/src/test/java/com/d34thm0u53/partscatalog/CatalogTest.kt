@@ -1,30 +1,35 @@
 package com.d34thm0u53.partscatalog
 
+import com.clockworklabs.spacetimedb_kotlin_sdk.shared_client.type.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogTest {
-    private fun part(id: Int, name: String, qty: Int, value: String = "", min: Int = 0, location: Int = 0) = mapOf<String, Any>(
-        "id" to id, "name" to name, "quantity" to qty, "value" to value, "min_quantity" to min, "location_id" to location,
-    )
+    private val t0 = Timestamp.UNIX_EPOCH
 
-    private val catalog = Catalog(
-        mapOf(
-            "part" to listOf(part(1, "Resistor", 10, "4.7kΩ", min = 8, location = 2), part(2, "ESP32 board", 1)),
-            "location" to listOf(
-                mapOf("id" to 1, "name" to "Shelf A", "parent_id" to 0),
-                mapOf("id" to 2, "name" to "Bin 3", "parent_id" to 1),
-            ),
-            "part_usage" to listOf(mapOf("part_id" to 1, "project_id" to 1, "quantity" to 6, "consumed" to 1)),
-            "purchase_order" to listOf(mapOf("id" to 1, "cancelled" to false), mapOf("id" to 2, "cancelled" to true)),
-            "order_line" to listOf(
-                mapOf("purchase_order_id" to 1, "part_id" to 1, "quantity" to 3, "received" to 1),
-                mapOf("purchase_order_id" to 2, "part_id" to 1, "quantity" to 50, "received" to 0),
-            ),
+    private val tables = Tables(
+        parts = listOf(partRow(1, "Resistor", 10, "4.7kΩ", min = 8, location = 2), partRow(2, "ESP32 board", 1)),
+        locations = listOf(
+            module_bindings.Location(1uL, "Shelf A", 0uL, "", 0),
+            module_bindings.Location(2uL, "Bin 3", 1uL, "", 0),
+        ),
+        usages = listOf(module_bindings.PartUsage(1uL, 1uL, 1uL, 6u, "", 1u)),
+        orders = listOf(
+            module_bindings.PurchaseOrder(1uL, 1uL, "", "2026-12-01", "", false, "", t0, t0, ""),
+            module_bindings.PurchaseOrder(2uL, 1uL, "", "2026-12-01", "", true, "", t0, t0, ""),
+        ),
+        lines = listOf(
+            module_bindings.OrderLine(1uL, 1uL, 1uL, 3u, 1u, "", "", 0.0),
+            module_bindings.OrderLine(2uL, 2uL, 1uL, 50u, 0u, "", "", 0.0),
         ),
     )
+    private val catalog = Catalog(tables)
+
+    @Test fun offlineCopyRoundTrips() {
+        assertEquals(tables, tablesFromBytes(tables.toBytes()))
+    }
 
     @Test fun stockFollowsTheWebRules() {
         val p = catalog.partById.getValue(1)
@@ -44,11 +49,6 @@ class CatalogTest {
         assertTrue(sameValue(parseValue("100n")!!, parseValue("0.1uF")!!))
         assertTrue(sameValue(parseValue("1Meg")!!, parseValue("1000k")!!))
         assertNull(parseValue("2N2222"))
-    }
-
-    @Test fun rowsAreKeyedByColumnName() {
-        val json = """[{"schema":{"elements":[{"name":{"some":"id"}},{"name":{"some":"name"}}]},"rows":[[7,"LED"]]}]"""
-        assertEquals("LED", parseRows(json).single()["name"])
     }
 
     @Test fun namesSortNaturally() {

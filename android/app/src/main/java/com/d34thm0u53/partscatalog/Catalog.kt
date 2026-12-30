@@ -1,16 +1,5 @@
 package com.d34thm0u53.partscatalog
 
-import org.json.JSONArray
-import org.json.JSONObject
-
-/** The tables the app reads. */
-val TABLES = listOf(
-    "part", "part_type", "location", "manufacturer", "project", "project_status",
-    "part_usage", "supplier", "purchase_order", "order_line", "stock_movement",
-)
-
-typealias Row = Map<String, Any>
-
 data class Part(
     val id: Long,
     val name: String,
@@ -71,31 +60,20 @@ enum class OrderStatus(val label: String) {
 
 data class Price(val price: Double, val currency: String)
 
-/** Parses one `/sql` response into a map per row, keyed by column name. */
-fun parseRows(response: String): List<Row> {
-    val result = JSONArray(response).getJSONObject(0)
-    val elements = result.getJSONObject("schema").getJSONArray("elements")
-    val columns = List(elements.length()) { elements.getJSONObject(it).getJSONObject("name").getString("some") }
-    val rows = result.getJSONArray("rows")
-    return List(rows.length()) { i ->
-        val row = rows.getJSONArray(i)
-        columns.indices.associate { columns[it] to row.get(it) }
-    }
-}
-
-fun Row.str(key: String) = this[key] as? String ?: ""
-fun Row.num(key: String) = (this[key] as? Number)?.toLong() ?: 0L
-fun Row.dbl(key: String) = (this[key] as? Number)?.toDouble() ?: 0.0
-fun Row.flag(key: String) = this[key] as? Boolean ?: false
-
-/** Timestamps arrive as `[microseconds]`. */
-private fun Row.micros(key: String) = (this[key] as? JSONArray)?.optLong(0) ?: 0L
-
-/** Identities arrive as `["0x…"]`. */
-fun Row.identity(key: String) = (this[key] as? JSONArray)?.optString(0).orEmpty().removePrefix("0x")
-
-/** Equal for two reads of a row only if nothing in it changed. */
-fun fingerprint(row: Row) = row.toSortedMap().toString()
+/** Everything read from the server, as the generated SDK types. */
+data class Tables(
+    val parts: List<module_bindings.Part> = emptyList(),
+    val partTypes: List<module_bindings.PartType> = emptyList(),
+    val locations: List<module_bindings.Location> = emptyList(),
+    val manufacturers: List<module_bindings.Manufacturer> = emptyList(),
+    val projects: List<module_bindings.Project> = emptyList(),
+    val statuses: List<module_bindings.ProjectStatus> = emptyList(),
+    val usages: List<module_bindings.PartUsage> = emptyList(),
+    val suppliers: List<module_bindings.Supplier> = emptyList(),
+    val orders: List<module_bindings.PurchaseOrder> = emptyList(),
+    val lines: List<module_bindings.OrderLine> = emptyList(),
+    val movements: List<module_bindings.StockMovement> = emptyList(),
+)
 
 private val byName = Comparator<String> { a, b -> naturalCompare(a, b) }
 
@@ -159,68 +137,68 @@ class Tree(nodes: List<Node>) {
 }
 
 /** A snapshot of the catalog. Id 0 means "none". */
-class Catalog(private val tables: Map<String, List<Row>>) {
-    private fun rows(table: String) = tables[table].orEmpty()
-
+class Catalog(private val tables: Tables) {
     /** The row as read, used to detect changes made elsewhere before overwriting it. */
-    fun row(table: String, id: Long) = rows(table).firstOrNull { it.num("id") == id }
+    fun row(table: String, id: Long): Any? {
+        val key = id.toULong()
+        return when (table) {
+            "part" -> tables.parts.firstOrNull { it.id == key }
+            "project" -> tables.projects.firstOrNull { it.id == key }
+            "purchase_order" -> tables.orders.firstOrNull { it.id == key }
+            "order_line" -> tables.lines.firstOrNull { it.id == key }
+            else -> error("No row lookup for $table")
+        }
+    }
 
-    val parts = rows("part").map {
+    val parts = tables.parts.map {
         Part(
-            it.num("id"), it.str("name"), it.str("mpn"), it.str("description"), it.str("notes"),
-            it.str("value"), it.str("package"), it.str("unit"), it.str("datasheet_url"),
-            it.num("part_type_id"), it.num("manufacturer_id"), it.num("location_id"),
-            it.num("quantity"), it.num("min_quantity"), it.micros("updated_at"),
+            it.id.toLong(), it.name, it.mpn, it.description, it.notes, it.value, it.`package`, it.unit, it.datasheetUrl,
+            it.partTypeId.toLong(), it.manufacturerId.toLong(), it.locationId.toLong(),
+            it.quantity.toLong(), it.minQuantity.toLong(), it.updatedAt.microsSinceUnixEpoch,
         )
     }.sortedWith(compareBy(byName) { it.name })
     val partById = parts.associateBy { it.id }
 
-    private fun tree(table: String) = Tree(
-        rows(table).map { Node(it.num("id"), it.str("name"), it.num("parent_id"), it.str("description"), it.num("sort_order")) },
-    )
+    val types = Tree(tables.partTypes.map { Node(it.id.toLong(), it.name, it.parentId.toLong(), it.description, it.sortOrder.toLong()) })
+    val locations = Tree(tables.locations.map { Node(it.id.toLong(), it.name, it.parentId.toLong(), it.description, it.sortOrder.toLong()) })
 
-    val types = tree("part_type")
-    val locations = tree("location")
+    private fun sorted(rows: List<Lookup>) = rows.sortedWith(compareBy<Lookup> { it.sortOrder }.thenBy(byName) { it.name })
 
-    private fun lookup(table: String) = rows(table)
-        .map { Lookup(it.num("id"), it.str("name"), it.str("website"), it.num("sort_order")) }
-        .sortedWith(compareBy<Lookup> { it.sortOrder }.thenBy(byName) { it.name })
-
-    val manufacturers = lookup("manufacturer")
-    val suppliers = lookup("supplier")
-    val statuses = lookup("project_status")
+    val manufacturers = sorted(tables.manufacturers.map { Lookup(it.id.toLong(), it.name, it.website, 0) })
+    val suppliers = sorted(tables.suppliers.map { Lookup(it.id.toLong(), it.name, it.website, 0) })
+    val statuses = sorted(tables.statuses.map { Lookup(it.id.toLong(), it.name, "", it.sortOrder.toLong()) })
     private val manufacturerName = manufacturers.associate { it.id to it.name }
     private val supplierName = suppliers.associate { it.id to it.name }
     private val statusName = statuses.associate { it.id to it.name }
 
-    val projects = rows("project")
+    val projects = tables.projects
         .map {
-            Project(it.num("id"), it.str("name"), it.str("description"), it.num("project_status_id"), it.str("url"), it.micros("updated_at"))
+            Project(it.id.toLong(), it.name, it.description, it.projectStatusId.toLong(), it.url, it.updatedAt.microsSinceUnixEpoch)
         }
         .sortedWith(compareBy(byName) { it.name })
     val projectById = projects.associateBy { it.id }
 
-    val usages = rows("part_usage").map {
-        Usage(it.num("id"), it.num("part_id"), it.num("project_id"), it.num("quantity"), it.num("consumed"), it.str("notes"))
-    }
+    val usages = tables.usages.map {
+        Usage(it.id.toLong(), it.partId.toLong(), it.projectId.toLong(), it.quantity.toLong(), it.consumed.toLong(), it.notes)
+    }.sortedBy { it.id }
     private val usagesByPart = usages.groupBy { it.partId }
     private val usagesByProject = usages.groupBy { it.projectId }
 
     /** Newest first. */
-    val orders = rows("purchase_order").map {
+    val orders = tables.orders.map {
         Order(
-            it.num("id"), it.num("supplier_id"), it.str("order_ref"), it.str("ordered_on"), it.str("expected_on"),
-            it.flag("cancelled"), it.str("notes"), it.str("currency"),
+            it.id.toLong(), it.supplierId.toLong(), it.orderRef, it.orderedOn, it.expectedOn,
+            it.cancelled, it.notes, it.currency,
         )
     }.sortedWith(compareByDescending<Order> { it.orderedOn }.thenByDescending { it.id })
     val orderById = orders.associateBy { it.id }
 
-    val lines = rows("order_line").map {
+    val lines = tables.lines.map {
         Line(
-            it.num("id"), it.num("purchase_order_id"), it.num("part_id"), it.num("quantity"), it.num("received"),
-            it.str("supplier_sku"), it.str("notes"), it.dbl("unit_price"),
+            it.id.toLong(), it.purchaseOrderId.toLong(), it.partId.toLong(), it.quantity.toLong(), it.received.toLong(),
+            it.supplierSku, it.notes, it.unitPrice,
         )
-    }
+    }.sortedBy { it.id }
     private val linesByOrder = lines.groupBy { it.orderId }
     private val linesByPart = lines.groupBy { it.partId }
     private val onOrderByPart = lines
@@ -229,10 +207,10 @@ class Catalog(private val tables: Map<String, List<Row>>) {
         .mapValues { (_, list) -> list.sumOf { it.remaining } }
 
     /** Newest first. */
-    private val movementsByPart = rows("stock_movement").map {
+    private val movementsByPart = tables.movements.map {
         Movement(
-            it.num("id"), it.num("part_id"), it.num("delta"), it.num("quantity_after"),
-            it.str("reason"), it.num("ref_id"), it.str("note"), it.micros("at"),
+            it.id.toLong(), it.partId.toLong(), it.delta, it.quantityAfter.toLong(),
+            it.reason, it.refId.toLong(), it.note, it.at.microsSinceUnixEpoch,
         )
     }.sortedByDescending { it.id }.groupBy { it.partId }
 
@@ -326,10 +304,5 @@ class Catalog(private val tables: Map<String, List<Row>>) {
             )
         }
         return "\uFEFF" + (listOf(head) + body).joinToString("") { row -> row.joinToString(",") { cell(it) } + "\r\n" }
-    }
-
-    companion object {
-        /** From a JSON object of table name to raw `/sql` response (the offline cache format). */
-        fun fromResponses(responses: JSONObject) = Catalog(TABLES.associateWith { parseRows(responses.getString(it)) })
     }
 }

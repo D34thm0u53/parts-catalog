@@ -325,9 +325,9 @@ fun BuyScreen(model: CatalogViewModel, catalog: Catalog, nav: Nav) {
             done = { after -> after.orders.filter { it.id !in known }.maxOfOrNull { it.id }?.let { nav.open("order/$it") } },
         ) { api ->
             api.call("create_purchase_order", supplierId, "", today(), "", "From the shopping list", currency)
-            val order = parseRows(api.sql("SELECT * FROM purchase_order"))
-                .filter { it.num("id") !in known && it.num("supplier_id") == supplierId && it.str("notes") == "From the shopping list" }
-                .maxOfOrNull { it.num("id") } ?: throw ServerException("The order was created but could not be found; see Orders")
+            val order = api.current().orders
+                .filter { it.id !in known && it.supplierId == supplierId && it.notes == "From the shopping list" }
+                .maxOfOrNull { it.id } ?: throw ServerException("The order was created but could not be found; see Orders")
             for (p in chosen) {
                 val prev = catalog.lastLine(p.id, supplierId)?.first
                 api.call("add_order_line", order, p.id, catalog.toBuy(p), prev?.sku.orEmpty(), "", prev?.unitPrice ?: 0.0)
