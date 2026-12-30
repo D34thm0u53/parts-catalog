@@ -107,7 +107,15 @@ parts order receive 270012345                      # it arrived: adds the units 
 
 ## Android app
 
-Does what the web UI does: parts, projects (with BOM check and import), orders, the shopping list, the lookup tables, settings and CSV export. It uses the HTTP API (no SDK) and keeps the last download for offline viewing; changes need a connection. Unlike the web UI it isn't live: it reloads on launch, after each change and on pull-down. Edit forms refuse to overwrite a row that changed elsewhere since they were opened.
+Does what the web UI does: parts, projects (with BOM check and import), orders, the shopping list, the lookup tables, settings and CSV export. Like the web UI it subscribes to the database, so changes made anywhere appear as they happen. It disconnects while in the background, reconnects with backoff, and keeps the last state for offline viewing; changes need a connection. Edit forms refuse to overwrite a row that changed elsewhere since they were opened.
+
+It connects with [Kazox61/spacetimedb-kotlin](https://github.com/Kazox61/spacetimedb-kotlin), a community SDK (not from Clockwork Labs) pinned as a git submodule, so fetch it first:
+
+```sh
+git submodule update --init
+```
+
+That repository declares no licence. Ask its author before distributing the app. Review the changes before moving the submodule to a newer commit: its build runs on your machine.
 
 The server, database and token are under **More › Settings**. Plain `http://` is only allowed to `localhost` and the emulator's host.
 
@@ -130,6 +138,15 @@ To test every write against a throwaway local database (never a real one):
 ```sh
 cd server && spacetime publish -s local --anonymous parts-android-test
 cd ../android && STDB_TEST_HOST=http://127.0.0.1:3000 ./gradlew testDebugUnitTest
+```
+
+After changing tables or reducers, regenerate the bindings in `android/app/src/main/java/module_bindings/` and update `Server.kt`:
+
+```sh
+cd android/spacetimedb-kotlin
+./gradlew -p spacetimedb-codegen installDist
+spacetimedb-codegen/build/install/spacetimedb-codegen/bin/spacetimedb-codegen \
+    --module-path ../../server --out-dir ../app/src/main/java/module_bindings
 ```
 
 ## Hosting

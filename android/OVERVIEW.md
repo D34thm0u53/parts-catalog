@@ -30,8 +30,10 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 | `…/Orders.kt` | Orders, order lines, receiving, shopping list. | Order features |
 | `…/More.kt` | Types, locations, other lookups, settings, access, CSV export. | Those pages |
 | `…/CatalogViewModel.kt` | App state: settings, loading, saving, errors. | Adding app-wide state |
-| `…/Api.kt` | HTTP calls: queries, reducer calls, new identity. | How the server is reached |
-| `…/Repository.kt` | Downloads the tables and saves the offline copy. | How data is cached |
+| `…/LiveCatalog.kt` | The live subscription: connecting, reconnecting, offline copy. | How data arrives |
+| `…/Server.kt` | Reducer calls, the offline format, stale-edit check. | A server reducer changes |
+| `app/src/main/java/module_bindings/` | Generated from the server module. Don't edit by hand. | Regenerate after schema changes |
+| `spacetimedb-kotlin/` | Community SDK, a git submodule. | Deliberate upgrades only |
 | `…/Catalog.kt` | Rows into objects. Stock rules, search, sorting. | The data model or rules change |
 | `…/Bom.kt` | Reads a BOM and matches it to parts. | BOM rules |
 | `…/Value.kt` | Understands values such as `4k7` and `100nF`. | Value matching |
@@ -55,20 +57,20 @@ Paths are relative to `android/`. `…` stands for `app/src/main/java/com/d34thm
 ## How data flows
 
 ```
-          ┌──HTTP SELECT──▶ Repository ──▶ Catalog ──▶ CatalogViewModel ──▶ screens
-SpacetimeDB                    │  ▲                          │
-          ▲                    ▼  │                          │
-          │              offline copy on the phone           │
-          └────────────── reducer calls (changes) ◀──────────┘
+SpacetimeDB ══WebSocket══▶ SDK row cache ──▶ Catalog ──▶ CatalogViewModel ──▶ screens
+     ▲                          │                               │
+     │                          ▼                               │
+     │                  offline copy on the phone               │
+     └─────────────────────── reducer calls ◀───────────────────┘
 ```
 
-1. On launch, the app shows the saved copy (if any), then downloads a fresh one.
-2. `Repository` queries each table listed in `TABLES` (`Catalog.kt`).
-3. `Catalog` joins the rows and works out available, reserved, on order and low.
-4. A change calls a reducer on the server (`model.write { it.call(...) }`), then reloads.
-5. The server checks every change. If it refuses, its message is shown.
+1. The app shows the saved copy (if any), then connects and subscribes to the tables.
+2. The server sends every row once, then only what changes, whoever changed it.
+3. `LiveCatalog` turns each burst of changes into a new `Catalog`, and the screens redraw.
+4. A change calls a reducer on the server (`model.write { it.call(...) }`). If it refuses, its message is shown.
 
-There is no live subscription: it reloads on launch, after a change, and on pull-down.
+The connection closes while the app is in the background and reopens when you return.
+Pulling down reconnects immediately instead of waiting for the next retry.
 
 ## Reading Kotlin and Compose
 
@@ -81,7 +83,7 @@ There is no live subscription: it reloads on launch, after a change, and on pull
 
 - **Show another field on a part:** add a `Field(...)` line in `PartScreen` (`Parts.kt`). If the column isn't read yet, add it to `Part` in `Catalog.kt` first.
 - **Add a field to a form:** add the state and a `TextInput` in the form, and pass it to the reducer in the order the server declares its arguments.
-- **A server reducer changes:** update the matching `call(...)` and `LiveServerTest`.
+- **A server reducer changes:** regenerate the bindings, then update `Server.kt`, the matching `call(...)` and `LiveServerTest`.
 - **Change stock, search or BOM rules:** change `web/src/` too, so the app and web UI agree.
 
 ## Running it
