@@ -1,0 +1,3 @@
+[submodule "android/spacetimedb-kotlin"]
+	path = android/spacetimedb-kotlin
+	url = https://github.com/Kazox61/spacetimedb-kotlin.git

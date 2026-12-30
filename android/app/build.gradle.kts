@@ -35,4 +35,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+    implementation("io.github.kazox61.spacetimedb:spacetimedb-sdk:0.1.0-dev")
+    implementation("io.ktor:ktor-client-okhttp:3.6.3")
+    implementation("io.ktor:ktor-client-websockets:3.6.3")
 }

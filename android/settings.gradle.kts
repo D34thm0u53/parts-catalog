@@ -14,3 +14,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PartsCatalog"
 include(":app")
+
+// Community SpacetimeDB SDK, pinned as a git submodule (see README).
+includeBuild("spacetimedb-kotlin")
