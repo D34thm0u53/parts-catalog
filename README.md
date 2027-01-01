@@ -5,6 +5,7 @@ A catalog of hobby electronics parts: what you own, where it is stored, and whic
 - **`server/`**: SpacetimeDB module in Rust. It holds all data and validation.
 - **`web/`**: web UI in Vite + TypeScript, rendered with lit-html. It builds to static files you can host anywhere.
 - **`cli/`**: `parts`, a command-line client in Rust for agents and scripts. It builds to a single native binary.
+- **`android/`**: Android app (Kotlin, Jetpack Compose) with the same features as the web UI.
 - **`skill/`**: the Claude Code skill for `parts`, published to [claude-skills](https://github.com/D34thm0u53/claude-skills).
 
 ## Data model
@@ -103,6 +104,50 @@ parts order receive 270012345                      # it arrived: adds the units 
 - **References.** Anything can be referred to by id or name. Paths such as `"Shelf A/Drawer 3"` work for types and locations. A reference that matches several things is an error that lists them. Deletes require `--yes`.
 - **Agent skill.** `skill/parts-catalog/SKILL.md` teaches Claude Code agents when and how to use `parts`, so update it when CLI commands change. Edit it here, not in claude-skills. When `skill/` changes on `main`, the **Publish skill** workflow (`.github/workflows/publish-skill.yml`) copies it to the [claude-skills](https://github.com/D34thm0u53/claude-skills) repo. You can also run that workflow by hand from the Actions tab. It pushes with a write deploy key on claude-skills, whose private half is the `CLAUDE_SKILLS_DEPLOY_KEY` secret here. The claude-skills README explains how to install the skill.
 - **Schema changes.** Keep them additive: new tables, or new columns added at the end of a table with `#[default(...)]`. Test by publishing over an existing local database without `--delete-data`. Because new columns change the client types, the publish disconnects every client, and the web and CLI need rebuilding (publish with `--break-clients`). Existing databases keep their part types: the starter types in `seed.rs` are only inserted into an empty table. `spacetime generate` regenerates `cli/src/module_bindings` along with the web bindings. Rebuild the CLI afterwards; if a reducer's arguments changed, the compiler points at every call that needs updating.
+
+## Android app
+
+Does what the web UI does: parts, projects (with BOM check and import), orders, the shopping list, the lookup tables, settings and CSV export. Like the web UI it subscribes to the database, so changes made anywhere appear as they happen. It disconnects while in the background, reconnects with backoff, and keeps the last state for offline viewing; changes need a connection. Edit forms refuse to overwrite a row that changed elsewhere since they were opened.
+
+It connects with [Kazox61/spacetimedb-kotlin](https://github.com/Kazox61/spacetimedb-kotlin), a community SDK (not from Clockwork Labs) pinned as a git submodule, so fetch it first:
+
+```sh
+git submodule update --init
+```
+
+That repository declares no licence. Ask its author before distributing the app. Review the changes before moving the submodule to a newer commit: its build runs on your machine.
+
+The server, database and token are under **More › Settings**. Plain `http://` is only allowed to `localhost` and the emulator's host.
+
+Needs the Android SDK (path in `android/local.properties` as `sdk.dir=...`, which Android Studio writes) and a JDK with `javac`; Studio's bundled one works.
+
+```sh
+cd android
+./gradlew testDebugUnitTest installDebug     # phone connected with USB debugging on
+./gradlew installDebug -PstdbHost=https://example.com -PstdbDb=my-parts   # another database
+```
+
+With the Flathub build of Studio, set `JAVA_HOME` to `~/.local/share/flatpak/app/com.google.AndroidStudio/x86_64/stable/active/files/extra/jbr`.
+
+Also add `--no-daemon -Pkotlin.compiler.execution.strategy=in-process` to command-line builds there. Studio's sandbox has its own `/tmp`, so if it reuses a daemon started outside, sync fails with `initialization script '/tmp/ijMapper1.gradle' does not exist`. To recover, run `./gradlew --stop` and sync again.
+
+The stock, search and BOM rules are ported from `web/src/` (`state.ts`, `search.ts`, `value.ts`), so change both together.
+
+To test every write against a throwaway local database (never a real one):
+
+```sh
+cd server && spacetime publish -s local --anonymous parts-android-test
+cd ../android && STDB_TEST_HOST=http://127.0.0.1:3000 ./gradlew testDebugUnitTest
+```
+
+After changing tables or reducers, regenerate the bindings in `android/app/src/main/java/module_bindings/` and update `Server.kt`:
+
+```sh
+cd android/spacetimedb-kotlin
+./gradlew -p spacetimedb-codegen installDist
+spacetimedb-codegen/build/install/spacetimedb-codegen/bin/spacetimedb-codegen \
+    --module-path ../../server --out-dir ../app/src/main/java/module_bindings
+```
 
 ## Hosting
 

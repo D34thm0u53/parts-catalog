@@ -4,3 +4,4 @@ dist/
 spacetime.local.json
 .env.local
 .DS_Store
+android/gradle/gradle-daemon-jvm.properties
